@@ -1,21 +1,23 @@
-# Build the GitHub release archives for a selection of targets on demand.
+# Build the GitHub release archives for a selection of targets, then replace the archives of the
+# `build` release with them so that every archive has a stable download link:
 #
-# The archives have the same names and layout as the archives published to a release, and the
-# binaries are built with the release profile and features of `build-release-binaries.yml`. The
-# builds run on GitHub-hosted runners, so the workflow also works in forks. Unlike the release
-# workflow, the binaries are neither signed nor built with profile-guided optimization.
+#   https://github.com/<owner>/<repo>/releases/download/build/<archive>
+#
+# The archives have the same names and layout as the archives published to a release. The binaries
+# are built with the release profile and the features of `build-release-binaries.yml`, but are
+# neither signed nor built with profile-guided optimization.
 name: "Build release archives"
 
 on:
   workflow_dispatch:
-    inputs:
-      ref:
-        description: "Branch, tag or commit to build (defaults to the branch selected when running the workflow)"
-        required: false
-        type: string
 
 permissions:
   contents: read
+
+# Every run replaces the same release, so runs on a branch publish one at a time.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   # Build the AWS-LC version pinned in Cargo.lock, not a system installation.
@@ -50,45 +52,18 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba808525da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref }}
 
       - name: "Install Rust toolchain"
-        if: runner.os != 'Linux'
         env:
           TARGET: ${{ matrix.target }}
         run: |
           rustup toolchain install --profile minimal
           rustup target add "$TARGET"
 
-      - name: "Build in the manylinux2014 container"
-        if: runner.os == 'Linux'
-        env:
-          TARGET: ${{ matrix.target }}
-          FEATURES: ${{ matrix.features }}
-        run: |
-          # The image has glibc 2.17, the oldest version supported by the release binaries,
-          # so the binary also runs on older distributions.
-          docker run --rm \
-            --volume "$PWD:/io" \
-            --workdir /io \
-            --env AWS_LC_SYS_USE_SYSTEM \
-            --env TARGET \
-            --env FEATURES \
-            quay.io/pypa/manylinux2014 \
-            bash -ec '
-              # Install the packages the release build adds to the image.
-              yum update -y && yum install -y pkgconfig libatomic
-              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-              export PATH="$HOME/.cargo/bin:$PATH"
-              rustup toolchain install
-              cargo build --release --locked --package uv --features "$FEATURES" --target "$TARGET"
-            '
-
       - name: "Build"
-        if: runner.os != 'Linux'
         env:
           TARGET: ${{ matrix.target }}
           FEATURES: ${{ matrix.features }}
@@ -120,10 +95,36 @@ jobs:
           mkdir dist
           mv "uv-$TARGET.zip" "uv-$TARGET.zip.sha256" dist
 
-      # Only the archives and their checksums are part of a release, not the unpacked binaries.
+      # Only the archives and their checksums are published, not the unpacked binaries.
       - name: "Upload binary"
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752d3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
-          name: build-github-archives-${{ matrix.target }}
+          name: uv-${{ matrix.target }}
           path: dist
           if-no-files-found: error
+
+  publish:
+    name: "Publish archives"
+    needs: build-archive
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: "Replace the archives of the `build` release"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Recreate the release so that its tag points to the commit the archives were built from.
+          gh release delete build --yes --cleanup-tag || true
+          gh release create build \
+            --target "$GITHUB_SHA" \
+            --title "uv build ${GITHUB_SHA:0:7}" \
+            --notes "Archives built from commit ${GITHUB_SHA}." \
+            --latest=false \
+            dist/*
