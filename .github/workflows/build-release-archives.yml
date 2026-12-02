@@ -101,15 +101,15 @@ jobs:
           cp "target/$TARGET/release/uvx" "uv-$TARGET/uvx"
           tar czvf "uv-$TARGET.tar.gz" "uv-$TARGET"
           shasum -a 256 "uv-$TARGET.tar.gz" > "uv-$TARGET.tar.gz.sha256"
-          mkdir dist
-          mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" dist
+          mkdir -p archives
+          mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" archives
 
       # Only the archives and their checksums are published, not the unpacked binaries.
       - name: "Upload binary"
         uses: actions/upload-artifact@v7.0.2
         with:
           name: build-github-archives-x86_64-unknown-linux-gnu
-          path: dist
+          path: archives
           if-no-files-found: error
 
   windows-uv:
@@ -190,20 +190,22 @@ jobs:
           7z a "uv-$TARGET.zip" "./target/$TARGET/release/uvx.exe"
           7z a "uv-$TARGET.zip" "./target/$TARGET/release/uvw.exe"
           sha256sum "uv-$TARGET.zip" > "uv-$TARGET.zip.sha256"
-          mkdir dist
-          mv "uv-$TARGET.zip" "uv-$TARGET.zip.sha256" dist
+          mkdir -p archives
+          mv "uv-$TARGET.zip" "uv-$TARGET.zip.sha256" archives
 
       # Only the archives and their checksums are published, not the unpacked binaries.
       - name: "Upload binary"
         uses: actions/upload-artifact@v7.0.2
         with:
           name: build-github-archives-x86_64-pc-windows-msvc
-          path: dist
+          path: archives
           if-no-files-found: error
 
   macos-x86_64-uv:
     name: "uv on x86_64-apple-darwin"
-    runs-on: macos-15
+    # An Intel runner builds the target natively and leaves the capacity-constrained arm64 runners
+    # to the aarch64 job.
+    runs-on: macos-15-intel
     timeout-minutes: 240
     steps:
       - uses: astral-sh/github-actions/demudhra@67dc9ee1ddc113eccd8116e7b949fb6cdcd89889 # 2026.11.16.0
@@ -247,15 +249,15 @@ jobs:
           cp "target/$TARGET/release/uvx" "uv-$TARGET/uvx"
           tar czvf "uv-$TARGET.tar.gz" "uv-$TARGET"
           shasum -a 256 "uv-$TARGET.tar.gz" > "uv-$TARGET.tar.gz.sha256"
-          mkdir dist
-          mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" dist
+          mkdir -p archives
+          mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" archives
 
       # Only the archives and their checksums are published, not the unpacked binaries.
       - name: "Upload binary"
         uses: actions/upload-artifact@v7.0.2
         with:
           name: build-github-archives-x86_64-apple-darwin
-          path: dist
+          path: archives
           if-no-files-found: error
 
   macos-aarch64-uv:
@@ -322,15 +324,15 @@ jobs:
           cp "target/$TARGET/release/uvx" "uv-$TARGET/uvx"
           tar czvf "uv-$TARGET.tar.gz" "uv-$TARGET"
           shasum -a 256 "uv-$TARGET.tar.gz" > "uv-$TARGET.tar.gz.sha256"
-          mkdir dist
-          mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" dist
+          mkdir -p archives
+          mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" archives
 
       # Only the archives and their checksums are published, not the unpacked binaries.
       - name: "Upload binary"
         uses: actions/upload-artifact@v7.0.2
         with:
           name: build-github-archives-aarch64-apple-darwin
-          path: dist
+          path: archives
           if-no-files-found: error
 
   publish:
