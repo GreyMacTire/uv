@@ -1,0 +1,129 @@
+# Build the GitHub release archives for a selection of targets on demand.
+#
+# The archives have the same names and layout as the archives published to a release, and the
+# binaries are built with the release profile and features of `build-release-binaries.yml`. The
+# builds run on GitHub-hosted runners, so the workflow also works in forks. Unlike the release
+# workflow, the binaries are neither signed nor built with profile-guided optimization.
+name: "Build release archives"
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to build (defaults to the branch selected when running the workflow)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # Build the AWS-LC version pinned in Cargo.lock, not a system installation.
+  AWS_LC_SYS_USE_SYSTEM: "0"
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  CARGO_TERM_COLOR: always
+  RUSTUP_MAX_RETRIES: 10
+
+jobs:
+  build-archive:
+    name: "uv on ${{ matrix.target }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            features: self-update
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            features: self-update,windows-gui-bin
+          - os: macos-15
+            target: x86_64-apple-darwin
+            features: self-update
+          - os: macos-15
+            target: aarch64-apple-darwin
+            features: self-update
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba808525da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+
+      - name: "Install Rust toolchain"
+        if: runner.os != 'Linux'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustup toolchain install --profile minimal
+          rustup target add "$TARGET"
+
+      - name: "Build in the manylinux2014 container"
+        if: runner.os == 'Linux'
+        env:
+          TARGET: ${{ matrix.target }}
+          FEATURES: ${{ matrix.features }}
+        run: |
+          # The image has glibc 2.17, the oldest version supported by the release binaries,
+          # so the binary also runs on older distributions.
+          docker run --rm \
+            --volume "$PWD:/io" \
+            --workdir /io \
+            --env AWS_LC_SYS_USE_SYSTEM \
+            --env TARGET \
+            --env FEATURES \
+            quay.io/pypa/manylinux2014 \
+            bash -ec '
+              # Install the packages the release build adds to the image.
+              yum update -y && yum install -y pkgconfig libatomic
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+              export PATH="$HOME/.cargo/bin:$PATH"
+              rustup toolchain install
+              cargo build --release --locked --package uv --features "$FEATURES" --target "$TARGET"
+            '
+
+      - name: "Build"
+        if: runner.os != 'Linux'
+        env:
+          TARGET: ${{ matrix.target }}
+          FEATURES: ${{ matrix.features }}
+          # Match the deployment target of the release build.
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: cargo build --release --locked --package uv --features "$FEATURES" --target "$TARGET"
+
+      - name: "Archive binary"
+        if: runner.os != 'Windows'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir -p "uv-$TARGET"
+          cp "target/$TARGET/release/uv" "target/$TARGET/release/uvx" "uv-$TARGET"
+          tar czvf "uv-$TARGET.tar.gz" "uv-$TARGET"
+          shasum -a 256 "uv-$TARGET.tar.gz" > "uv-$TARGET.tar.gz.sha256"
+          mkdir dist
+          mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" dist
+
+      - name: "Archive binary"
+        if: runner.os == 'Windows'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          7z a "uv-$TARGET.zip" "./target/$TARGET/release/uv.exe"
+          7z a "uv-$TARGET.zip" "./target/$TARGET/release/uvx.exe"
+          7z a "uv-$TARGET.zip" "./target/$TARGET/release/uvw.exe"
+          sha256sum "uv-$TARGET.zip" > "uv-$TARGET.zip.sha256"
+          mkdir dist
+          mv "uv-$TARGET.zip" "uv-$TARGET.zip.sha256" dist
+
+      # Only the archives and their checksums are part of a release, not the unpacked binaries.
+      - name: "Upload binary"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752d3646cd9 # v7.0.2
+        with:
+          name: build-github-archives-${{ matrix.target }}
+          path: dist
+          if-no-files-found: error
