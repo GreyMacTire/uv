@@ -5055,6 +5055,16 @@ impl PublishSettings {
             (args.username, args.password)
         };
 
+        // There is no default publish URL in this build: the repository must be named explicitly,
+        // with `--publish-url`, the `publish-url` setting, or an index selected with `--index`.
+        if args.publish_url.is_none() && publish_url.is_none() && args.index.is_none() {
+            bail!(
+                "`uv publish` has no default publish URL in this build; pass `--publish-url` \
+                 (`UV_PUBLISH_URL`), set `publish-url` in the configuration, or select an index \
+                 with `--index`"
+            );
+        }
+
         Ok(Self {
             files: args.files,
             username,

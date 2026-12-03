@@ -480,6 +480,30 @@ fn skip_existing_redirect() {
     );
 }
 
+/// There is no default publish URL in this build, so `uv publish` refuses until a repository is named,
+/// without reading the files.
+#[test]
+fn publish_requires_publish_url() {
+    let context = uv_test::test_context!("3.12");
+
+    uv_snapshot!(context.filters(), context.publish()
+        .arg(dummy_wheel()), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: `uv publish` has no default publish URL in this build; pass `--publish-url` (`UV_PUBLISH_URL`), set `publish-url` in the configuration, or select an index with `--index`
+    "
+    );
+
+    uv_snapshot!(context.filters(), context.publish()
+        .arg(dummy_wheel())
+        .arg("--dry-run"), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    error: `uv publish` has no default publish URL in this build; pass `--publish-url` (`UV_PUBLISH_URL`), set `publish-url` in the configuration, or select an index with `--index`
+    "
+    );
+}
+
 #[test]
 fn dubious_filenames() {
     let context = uv_test::test_context!("3.12");
