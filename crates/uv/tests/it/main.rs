@@ -2,6 +2,8 @@
 
 use uv_test::pypi_proxy;
 
+mod audit;
+
 mod auth;
 
 #[cfg(all(feature = "test-pypi", feature = "test-universal"))]

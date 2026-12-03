@@ -4,12 +4,15 @@ use assert_fs::{fixture::ChildPath, prelude::*};
 use indoc::{formatdoc, indoc};
 use insta::{allow_duplicates, assert_snapshot};
 use predicates::prelude::predicate;
+#[cfg(feature = "test-audit")]
 use serde_json::json;
 use sha2::{Digest, Sha256};
 #[cfg(feature = "test-git")]
 use std::process::Command;
 use tempfile::tempdir_in;
-use wiremock::matchers::{basic_auth, body_string_contains, method, path};
+#[cfg(feature = "test-audit")]
+use wiremock::matchers::{basic_auth, body_string_contains};
+use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use uv_cache::CacheBucket;
@@ -18536,6 +18539,7 @@ fn sync_reinstalls_on_version_change() -> Result<()> {
 }
 
 /// Ensure that `uv sync` aborts when malware is detected in a dependency.
+#[cfg(feature = "test-audit")]
 #[tokio::test]
 async fn sync_malware_detected() {
     let context = uv_test::test_context!("3.12");
@@ -18590,6 +18594,7 @@ async fn sync_malware_detected() {
 }
 
 /// Ensure that `uv sync` succeeds when no malware is found.
+#[cfg(feature = "test-audit")]
 #[tokio::test]
 async fn sync_malware_check_clean() {
     let context = uv_test::test_context!("3.12");
@@ -18632,6 +18637,7 @@ async fn sync_malware_check_clean() {
 }
 
 /// Ensure that malware checks can authenticate through the configured keyring provider.
+#[cfg(feature = "test-audit")]
 #[tokio::test]
 async fn sync_malware_check_keyring_auth() -> Result<()> {
     let context = uv_test::test_context!("3.12");
@@ -18717,6 +18723,7 @@ async fn sync_malware_check_keyring_auth() -> Result<()> {
 }
 
 /// Ensure that the malware check only reports `MAL-` prefixed IDs and skips others.
+#[cfg(feature = "test-audit")]
 #[tokio::test]
 async fn sync_malware_check_skips_non_mal() {
     let context = uv_test::test_context!("3.12");
@@ -18825,7 +18832,44 @@ async fn sync_malware_check_disabled() {
     ");
 }
 
+/// Ensure that the malware check is never run in this build, even when enabled.
+#[tokio::test]
+async fn sync_malware_check_never_runs() {
+    let context = uv_test::test_context!("3.12");
+
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml
+        .write_str(indoc! {r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["iniconfig==2.0.0"]
+    "#})
+        .unwrap();
+
+    context.lock().assert().success();
+
+    let server = MockServer::start().await;
+
+    // No mocks are mounted, so any request would fail.
+
+    uv_snapshot!(context.filters(), context
+        .sync()
+        .arg("--preview-features").arg("malware-check")
+        .env(EnvVars::UV_MALWARE_CHECK, "1")
+        .env(EnvVars::UV_MALWARE_CHECK_URL, server.uri()), @"
+    exit_code: 0 (success)
+    ----- stderr -----
+    Resolved 2 packages in [TIME]
+    Prepared 1 package in [TIME]
+    Installed 1 package in [TIME]
+     + iniconfig==2.0.0
+    ");
+}
+
 /// Ensure that a network error during the malware check fails the sync.
+#[cfg(feature = "test-audit")]
 #[tokio::test]
 async fn sync_malware_check_network_error() {
     let context = uv_test::test_context!("3.12").with_filtered_http_retries();
@@ -18892,6 +18936,7 @@ async fn sync_malware_check_url_invalid() {
 }
 
 /// Test that malware checks query all extras and groups, but only fail for the installed set.
+#[cfg(feature = "test-audit")]
 #[tokio::test]
 async fn sync_malware_check_skips_inactive_extras_and_groups() {
     let context = uv_test::test_context!("3.12");
