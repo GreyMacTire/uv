@@ -82,12 +82,12 @@ impl serde::Serialize for PythonRequest {
 pub enum PythonPreference {
     /// Only use managed Python installations; never use system Python installations.
     OnlyManaged,
-    #[default]
     /// Prefer managed Python installations over system Python installations.
     ///
     /// System Python installations are still preferred over downloading managed Python versions.
     /// Use `only-managed` to always fetch a managed Python version.
     Managed,
+    #[default]
     /// Prefer system Python installations over managed Python installations.
     ///
     /// If a system Python installation cannot be found, a managed Python installation can be used.
