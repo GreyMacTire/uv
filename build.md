@@ -1,141 +1,236 @@
-# Локальная сборка uv для macOS ARM (macOS 15)
+# Локальная сборка uv для macOS (macOS 15)
 
-Сборка повторяет официальную джобу `macos-aarch64-uv` из
-`.github/workflows/build-release-binaries.yml`: те же инструменты, версии и шаги.
+Повторяет официальные джобы `macos-aarch64-uv` и `macos-x86_64-uv` из
+`.github/workflows/build-release-binaries.yml`: те же инструменты, версии и шаги. Отличие одно: фича
+`self-update` выключена в обеих сборках.
 
-Рецепт переведён из воркфлоу построчно и на macOS ещё не выполнялся. Запускайте команды по шагам в
-корне репозитория и сверяйте результат после каждого шага.
+Рецепт проверен на macOS 15.6 (Apple Silicon) с Command Line Tools, полный Xcode не требуется.
+Команды выполняются по порядку из корня репозитория.
 
-## Что получится
+## Что собрать
+
+| Цель                   | PGO                           | `self-update` | Результат в `dist/`                                 |
+| ---------------------- | ----------------------------- | ------------- | --------------------------------------------------- |
+| `aarch64-apple-darwin` | да, как в оригинальной джобе  | нет           | `uv-aarch64-apple-darwin.tar.gz`, `.sha256`, колесо |
+| `x86_64-apple-darwin`  | нет, как в оригинальной джобе | нет           | `uv-x86_64-apple-darwin.tar.gz`, `.sha256`, колесо  |
 
 - **Инструменты:** `rustc 1.100.0` (из `rust-toolchain.toml`), maturin 1.16.0, `cargo-auditable`
   0.7.6, Python 3.11 для скриптов сборки.
-- **Метод:** обучение PGO, затем release-сборка с `-Cprofile-use` и линковкой `rust-lld` с ICF.
-- **Результат:** `uv-aarch64-apple-darwin.tar.gz` с каталогом `uv-aarch64-apple-darwin/`, внутри
-  которого `uv` и `uvx`, плюс `uv-aarch64-apple-darwin.tar.gz.sha256`.
+- **aarch64:** обучение PGO без `self-update`, затем release-сборка с `-Cprofile-use` и линковкой
+  `rust-lld` с ICF.
+- **x86_64:** кросс-сборка release с `rust-lld` и ICF.
+
+## Четыре правила
+
+1. **Обучение PGO и release-сборка собираются с одним набором фич.** Профиль сопоставляется с кодом
+   по именам функций, а в них входит хеш крейта, зависящий от фич. Поэтому в обучении стоит
+   `--features ''`, а в `maturin build` нет `--features`. С профилем, обученным с `self-update`,
+   бинарник получается на 20% крупнее (34,3 МБ вместо 28,7 МБ) и без выигрыша от PGO.
+2. **`maturin` принимает только полные триплеты.** Короткое имя (`aarch64`) разворачивает в триплет
+   `maturin-action` в CI. Сам `maturin` передаёт `--target` в `rustc` как есть и падает с
+   `could not find specification for target`.
+3. **`uv self update --help` печатает подсказку в любой сборке**: подкоманда всегда есть в парсере.
+   Признак сборки без фичи — ошибка `cannot update itself` у `uv self update --dry-run`.
+4. **Для x86_64 сбрасывайте `MACOSX_DEPLOYMENT_TARGET`.** Переменная из шага PGO действует и на
+   следующую сборку, `maturin` её не переопределяет, и x86_64 потребует macOS 11 вместо 10.12.
 
 ## 1. Подготовка машины
 
+На стенде, где рецепт проверялся, инструменты уже установлены. Проверка версий:
+
 ```bash
-xcode-select --install                      # clang, git
+source "$HOME/.cargo/env"                    # cargo и rustup
+rustc --version                              # rustc 1.100.0
+maturin --version                            # maturin 1.16.0
+cargo install --list | grep cargo-auditable  # cargo-auditable v0.7.6
+python3.11 --version                         # Python 3.11.x
+```
+
+Если чего-то нет:
+
+```bash
+xcode-select --install                       # Command Line Tools: clang, SDK, git
 brew install python@3.11 pipx cmake
-pipx install maturin==1.16.0
-pipx ensurepath
+pipx install --python python3.11 maturin==1.16.0
+pipx ensurepath                              # maturin попадает в ~/.local/bin
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
 ```
 
-После этого откройте новую оболочку или выполните `source "$HOME/.cargo/env"`, чтобы `cargo` и
-`rustup` попали в `PATH`.
+После установки откройте новую оболочку или выполните `source "$HOME/.cargo/env"`.
 
-`cmake` есть в образе CI-раннера. Локально он понадобится, если TLS-библиотека `aws-lc-sys` будет
-собираться через CMake.
+`cmake` для macOS не нужен: `aws-lc-sys` на обеих архитектурах компилирует исходники через `clang`,
+а CMake использует для FIPS-сборок и платформ без готовых привязок.
 
 ## 2. Исходники
 
 ```bash
 git clone <репозиторий> uv
 cd uv
-git checkout 0.13.12                       # или нужный коммит
+git checkout 0.13.12                        # или нужный коммит
 ```
 
 Все команды ниже выполняются из корня репозитория: `rustup` выбирает инструмент `1.100.0` по файлу
 `rust-toolchain.toml` из текущего каталога.
 
+Скрипт `scripts/build_uv_pgo.py` должен поддерживать опцию `--features`:
+
+```bash
+python3.11 scripts/build_uv_pgo.py --help | grep -- --features   # должна напечататься строка
+```
+
 ## 3. Окружение
 
 ```bash
-export AWS_LC_SYS_USE_SYSTEM=0              # AWS-LC из Cargo.lock, а не системная
+export AWS_LC_SYS_USE_SYSTEM=0               # AWS-LC из Cargo.lock, а не системная
 export CARGO_INCREMENTAL=0
 export CARGO_NET_RETRY=10
 export CARGO_TERM_COLOR=always
 export RUSTUP_MAX_RETRIES=10
 export UV_LOCKED=1
-export CARGO="$PWD/scripts/cargo.sh"        # cargo → cargo auditable
-```
-
-## 4. Сборка
-
-```bash
-scripts/install-cargo-extensions.sh         # cargo-auditable 0.7.6
-rustup component add llvm-tools-preview rust-lld
+export CARGO="$PWD/scripts/cargo.sh"         # cargo → cargo auditable
+scripts/install-cargo-extensions.sh          # cargo-auditable 0.7.6
+rustup component add llvm-tools-preview      # llvm-profdata для слияния профилей PGO
 python3.11 scripts/transform_readme.py --target pypi
 ```
 
-Обучение PGO: инструментированная сборка и прогоны реальных проектов.
+`rust-lld` входит в компонент `rustc`, отдельного компонента с таким именем в 1.100.0 нет.
+`transform_readme.py` изменяет `README.md` в рабочем дереве; шаг 7 возвращает его.
+
+## 4. aarch64: обучение PGO и release-сборка
+
+Обучение: инструментированная сборка и прогоны реальных проектов.
 
 ```bash
-export MACOSX_DEPLOYMENT_TARGET=11.0        # та же цель, что у maturin в release-сборке
+export MACOSX_DEPLOYMENT_TARGET=11.0         # та же цель, что у maturin в release-сборке
 export RUSTFLAGS="-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe"
 python3.11 scripts/build_uv_pgo.py \
   --target aarch64-apple-darwin \
   --target-dir "$PWD/target/uv-pgo" \
-  --train-only
+  --train-only \
+  --features ''                              # те же фичи, что в команде ниже
 ```
 
-Release-сборка с профилем.
+Release-сборка с профилем:
 
 ```bash
 export RUSTFLAGS="-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe -Cprofile-use=$PWD/target/uv-pgo/uv.profdata"
 export CFLAGS="-fno-profile-generate -fno-profile-use"
 export CXXFLAGS="-fno-profile-generate -fno-profile-use"
-maturin build --release --locked --target aarch64 \
-  --features self-update --compatibility pypi --out dist
+maturin build --release --locked --target aarch64-apple-darwin --compatibility pypi --out dist
 ```
 
-## 5. Архив и проверка
+Профиль привязан к набору фич и хранится в `target/uv-pgo/uv.profdata`. При замене файла профиля
+Cargo пересобирает зависящие от него крейты, отдельная очистка не нужна.
+
+## 5. x86_64: кросс-сборка без PGO
+
+Повторяет джобу `macos-x86_64-uv`.
 
 ```bash
-T=aarch64-apple-darwin
+rustup target add x86_64-apple-darwin
+unset CFLAGS CXXFLAGS MACOSX_DEPLOYMENT_TARGET   # maturin ставит для x86_64 цель 10.12
+export RUSTFLAGS="-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe"
+maturin build --release --locked --target x86_64-apple-darwin --compatibility pypi --out dist
+```
+
+## 6. Архив и проверка
+
+```bash
+T=aarch64-apple-darwin                       # затем T=x86_64-apple-darwin
 mkdir -p "uv-$T"
 cp "target/$T/release/uv" "target/$T/release/uvx" "uv-$T/"
 tar czvf "uv-$T.tar.gz" "uv-$T"
 shasum -a 256 "uv-$T.tar.gz" > "uv-$T.tar.gz.sha256"
+mv "uv-$T.tar.gz" "uv-$T.tar.gz.sha256" dist/
+rm -r "uv-$T"
 ```
 
-Ожидаемый результат проверки:
+Архивы кладутся в `dist/` рядом с колёсами: каталог есть в `.gitignore`, а файлы в корне репозитория
+нет.
+
+Проверка aarch64:
 
 ```bash
-./target/$T/release/uv --version            # uv 0.13.12 (<hash> <дата> aarch64-apple-darwin)
-lipo -archs target/$T/release/uv            # arm64
-otool -L target/$T/release/uv               # только системные библиотеки
-codesign -dv target/$T/release/uv           # ad-hoc подпись линковщика
+B=target/aarch64-apple-darwin/release
+./$B/uv --version
+./$B/uv self update --dry-run
+lipo -archs $B/uv
+otool -L $B/uv
+codesign -dv $B/uv
+vtool -show-build $B/uv
+ls -la $B/uv
+```
+
+Ожидаемый результат:
+
+| Проверка                   | Значение                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------- |
+| `uv --version`             | `uv 0.13.12+<N> (<хеш> <дата> aarch64-apple-darwin)`                                          |
+| Размер `uv`                | около 28,7 МБ. Около 34 МБ — профиль не применился, фичи в обучении и сборке не совпали       |
+| `uv self update --dry-run` | `error: uv was installed through an external package manager and cannot update itself`, код 2 |
+| `lipo -archs`              | `arm64`                                                                                       |
+| `otool -L`                 | только системные библиотеки                                                                   |
+| `codesign -dv`             | ad-hoc подпись линковщика                                                                     |
+| `vtool -show-build`        | `minos 11.0`                                                                                  |
+
+Проверка x86_64 (на Apple Silicon нужен Rosetta):
+
+```bash
+B=target/x86_64-apple-darwin/release
+arch -x86_64 $B/uv --version
+arch -x86_64 $B/uv self update --dry-run
+lipo -archs $B/uv
+vtool -show-build $B/uv
+ls -la $B/uv
+```
+
+Ожидаемый результат: в версии `x86_64-apple-darwin`, размер `uv` около 38,8 МБ, та же ошибка
+`cannot update itself`, `lipo -archs` — `x86_64`, `vtool -show-build` — `sdk 10.12`, подписи нет.
+
+## 7. Возврат README.md
+
+```bash
+git checkout README.md
 ```
 
 ## Что нужно знать
 
+- **Время и место.** На 6 ядрах и 10 ГБ RAM обучение занимает около 12 минут, release-сборка aarch64
+  около 9 минут, x86_64 — около 12 минут. Пиковое потребление `rustc` при fat LTO — до 5 ГБ, swap не
+  требуется. Под `target/` — около 12 ГБ, из них 8 ГБ — обучение.
 - **Сеть для PGO.** Обучение скачивает пакеты с PyPI и учебные версии Python с GitHub. Без доступа
   пропустите обучение и уберите `-Cprofile-use` из `RUSTFLAGS`: бинарник будет работать, но станет
   крупнее и медленнее.
-- **Время и место.** Две release-сборки плюс обучение: десятки минут и десятки гигабайт под
-  `target/`.
 - **Подпись.** Официальные бинарники подписываются Developer ID и нотаризуются отдельной джобой с
-  ключами Astral. Локально получается только ad-hoc подпись: Gatekeeper блокирует скачанный файл,
-  пока не снят quarantine. Со своим сертификатом подпишите бинарники скриптом
+  ключами Astral. Локально aarch64 получает только ad-hoc подпись линковщика, x86_64 — никакой:
+  подпись линковщика ставится только на arm64. Gatekeeper блокирует скачанный файл, пока не снят
+  quarantine. Со своим сертификатом подпишите бинарники скриптом
   `scripts/codesign-macos.sh <identity> <binary>` и нотаризуйте через `xcrun notarytool`.
-- **Байты не совпадут с официальными.** Профиль PGO каждый раз немного другой. В строке версии
-  локальной сборки есть хеш и дата коммита, у официальной их нет.
+- **Байты не совпадут с официальными.** Профиль PGO каждый раз немного другой. Размер близок к
+  официальному: 28,7 МБ против 28,5 МБ для aarch64. В строке версии локальной сборки есть число
+  коммитов после релизного тега, хеш и дата, у официальной их нет.
+- **Выигрыш PGO.** Размер бинарника меньше на 16%. На установке крупного колеса время меньше на
+  несколько процентов, на коротких резолвах с тёплым кэшем разницы нет.
 - **Шаг `demudhra` из воркфлоу не нужен.** Он правит сертификаты в образе CI-раннера и к сборке
   отношения не имеет.
 
-## Корпоративная сборка
+## Если нужен self-update
 
-- **Без самостоятельного обновления.** Уберите `--features self-update` из команды `maturin build`:
-  `uv self update` будет выдавать ошибку. Скрипт PGO собирает обучающую сборку с этой фичей
-  (`scripts/build_uv_pgo.py`), на итоговый бинарник это не влияет.
-- **Без скачивания Python.** Фичи сборки для этого нет, используется настройка времени выполнения.
-  Положите на машины файл `/etc/uv/uv.toml` (Windows: `%PROGRAMDATA%\uv\uv.toml`) с содержимым
-  `python-downloads = "never"`. Пользователь может переопределить его своей конфигурацией,
-  переменной `UV_PYTHON_DOWNLOADS` или флагом `--no-config`.
+Добавьте `--features self-update` в команду `maturin build` и уберите `--features ''` из обучения:
+по умолчанию скрипт собирает обучающую сборку с этой фичей. Набор фич в обучении и в сборке снова
+должен совпасть. Профиль для другого набора фич обучайте в отдельный каталог, например
+`--target-dir "$PWD/target/uv-pgo-self-update"`, и указывайте его в `-Cprofile-use`.
 
-## Кросс-компиляция x86_64
+## Без скачивания Python
 
-Повторяет джобу `macos-x86_64-uv`: на той же машине, без PGO.
+Фичи сборки для этого нет, используется настройка времени выполнения. Положите на машины файл
+`/etc/uv/uv.toml` (Windows: `%PROGRAMDATA%\uv\uv.toml`) с содержимым `python-downloads = "never"`.
+Пользователь может переопределить его своей конфигурацией, переменной `UV_PYTHON_DOWNLOADS` или
+флагом `--no-config`.
 
-```bash
-rustup target add x86_64-apple-darwin
-export RUSTFLAGS="-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe"
-unset CFLAGS CXXFLAGS
-maturin build --release --locked --target x86_64 \
-  --features self-update --compatibility pypi --out dist
-lipo -archs target/x86_64-apple-darwin/release/uv    # x86_64
-```
+## То же в CI
+
+Джоба `macos-aarch64-uv` в `.github/workflows/build-release-archives.yml` собирает без
+`self-update`, а обучает через скрипт с фичей по умолчанию. Её `uv` весит 34,1 МБ вместо 28,7 МБ
+(архив — 16,4 МБ вместо 14,8 МБ). Чтобы PGO применился, шагу «Train PGO uv» нужен тот же
+`--features ''`.

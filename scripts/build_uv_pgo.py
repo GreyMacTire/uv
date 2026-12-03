@@ -142,6 +142,15 @@ def main() -> None:
         type=Path,
         help="Override the active Rust toolchain's llvm-profdata executable",
     )
+    parser.add_argument(
+        "--features",
+        help="Cargo features of the training build, in the syntax of "
+        "`cargo build --features`. An empty string selects the default features. "
+        "The release build must use the same features: a profile is matched to "
+        "code by function name, which includes the crate hash derived from the "
+        "features. Defaults to the features of the release binaries in "
+        "build-release-binaries.yml",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--train-only",
@@ -213,7 +222,10 @@ def main() -> None:
         )
     profile = "debug" if args.debug else "release"
     print(f"Building instrumented {profile} uv and uvx", flush=True)
-    run(cargo_command(target, debug=args.debug), environment=instrumented_environment)
+    run(
+        cargo_command(target, debug=args.debug, features=args.features),
+        environment=instrumented_environment,
+    )
 
     binary_directory = instrumented_target_dir / target / profile
     executable_suffix = ".exe" if "windows" in target else ""
@@ -242,7 +254,10 @@ def main() -> None:
         ),
     }
     print(f"Building profile-guided {profile} uv and uvx", flush=True)
-    run(cargo_command(target, debug=args.debug), environment=optimized_environment)
+    run(
+        cargo_command(target, debug=args.debug, features=args.features),
+        environment=optimized_environment,
+    )
     print(
         f"Profile-guided uv: {target_dir / target / profile / binary.name}", flush=True
     )
@@ -573,8 +588,13 @@ def profile_group(label: str) -> str:
     return label
 
 
-def cargo_command(target: str, *, debug: bool = False) -> list[str]:
+def cargo_command(
+    target: str, *, debug: bool = False, features: str | None = None
+) -> list[str]:
     windows = target.endswith("-pc-windows-msvc")
+    if features is None:
+        # Match the features of the release binaries in build-release-binaries.yml.
+        features = "self-update,windows-gui-bin" if windows else "self-update"
     return [
         os.environ.get("CARGO", "cargo"),
         "build",
@@ -587,8 +607,7 @@ def cargo_command(target: str, *, debug: bool = False) -> list[str]:
         *(("--bin", "uvw") if windows else ()),
         *(() if debug else ("--release",)),
         "--locked",
-        "--features",
-        "self-update,windows-gui-bin" if windows else "self-update",
+        *(("--features", features) if features else ()),
         "--target",
         target,
     ]
