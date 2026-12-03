@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use assert_fs::fixture::{ChildPath, FileWriteStr, PathChild};
+#[cfg(feature = "test-python-managed")]
+use assert_fs::fixture::ChildPath;
+use assert_fs::fixture::{FileWriteStr, PathChild};
 use bytes::Bytes;
 use http::StatusCode;
 use http::header::{ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, RANGE};
@@ -529,6 +531,7 @@ async fn direct_url_mixed_error() {
     ");
 }
 
+#[cfg(feature = "test-python-managed")]
 fn write_python_downloads_json(context: &TestContext, mock_server_uri: &String) -> ChildPath {
     let python_downloads_json = context.temp_dir.child("python_downloads.json");
     let interpreter = json!({
@@ -557,6 +560,7 @@ fn write_python_downloads_json(context: &TestContext, mock_server_uri: &String) 
 
 /// Check the Python install error message when the server returns HTTP status 500, a retryable
 /// error.
+#[cfg(feature = "test-python-managed")]
 #[tokio::test]
 async fn python_install_http_500() {
     let context = uv_test::test_context!("3.12")
@@ -585,6 +589,7 @@ async fn python_install_http_500() {
 }
 
 /// Check the Python install error message when the server returns a retryable IO error.
+#[cfg(feature = "test-python-managed")]
 #[tokio::test]
 async fn python_install_io_error() {
     let context = uv_test::test_context!("3.12")
@@ -1145,7 +1150,8 @@ async fn retry_read_timeout_python_downloads_json() {
 
     uv_snapshot!(context.filters(), context
         .python_list()
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS)
+        // Downloads are never allowed in this build, so they are only listed on request
+        .arg("--only-downloads")
         .arg("--python-downloads-json-url")
         .arg(&server), @"
     exit_code: 2 (failure)

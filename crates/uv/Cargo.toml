@@ -174,7 +174,6 @@ test-defaults = [
   "test-pypi",
   "test-r2",
   "test-python",
-  "test-python-managed",
   "test-python-eol",
   "test-slow",
   "test-ecosystem",

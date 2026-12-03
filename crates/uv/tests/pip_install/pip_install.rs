@@ -17326,7 +17326,7 @@ fn install_python_preference() {
         uv_test::test_context_with_versions!(&["3.12", "3.11"]).with_versions_as_managed(&["3.12"]);
 
     // Create a managed interpreter environment
-    uv_snapshot!(context.filters(), context.venv(), @"
+    uv_snapshot!(context.filters(), context.venv().arg("--managed-python"), @"
     exit_code: 0 (success)
     ----- stderr -----
     Using CPython 3.12.[X]
@@ -18925,6 +18925,7 @@ fn record_uses_forward_slashes() -> Result<()> {
 /// Test ABI compatibility checking on free-threaded Python.
 ///
 /// Free-threaded Python has a different ABI, so wheels must be built specifically for it.
+#[cfg(feature = "test-python-managed")]
 #[test]
 fn abi_compatibility_on_freethreaded_python() {
     let context = uv_test::test_context_with_versions!(&[])

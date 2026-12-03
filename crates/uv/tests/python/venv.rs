@@ -2266,11 +2266,11 @@ fn venv_python_preference() {
     let context =
         uv_test::test_context_with_versions!(&["3.12", "3.11"]).with_versions_as_managed(&["3.12"]);
 
-    // Create a managed interpreter environment
+    // By default, system interpreters are preferred over managed ones
     uv_snapshot!(context.filters(), context.venv(), @"
     exit_code: 0 (success)
     ----- stderr -----
-    Using CPython 3.12.[X]
+    Using CPython 3.11.[X] interpreter at: [PYTHON-3.11]
     Creating virtual environment at: .venv
     Activate with: source .venv/[BIN]/activate
     ");
@@ -2297,7 +2297,7 @@ fn venv_python_preference() {
     uv_snapshot!(context.filters(), context.venv(), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    Using CPython 3.12.[X]
+    Using CPython 3.11.[X] interpreter at: [PYTHON-3.11]
     Creating virtual environment at: .venv
     error: Failed to create virtual environment
       cause: A virtual environment already exists at: .venv

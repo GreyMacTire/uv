@@ -406,6 +406,23 @@ impl TestContext {
             "virtual environments or search path".to_string(),
             "[PYTHON SOURCES]".to_string(),
         ));
+        // Phrases for the `system` preference, which searches the path before managed installations
+        self.filters.push((
+            "virtual environments, search path, or managed installations".to_string(),
+            "[PYTHON SOURCES]".to_string(),
+        ));
+        self.filters.push((
+            "virtual environments, search path, registry, or managed installations".to_string(),
+            "[PYTHON SOURCES]".to_string(),
+        ));
+        self.filters.push((
+            "search path or managed installations".to_string(),
+            "[PYTHON SOURCES]".to_string(),
+        ));
+        self.filters.push((
+            "search path, registry, or managed installations".to_string(),
+            "[PYTHON SOURCES]".to_string(),
+        ));
         self.filters.push((
             "managed installations or search path".to_string(),
             "[PYTHON SOURCES]".to_string(),

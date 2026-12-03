@@ -478,17 +478,14 @@ fn python_list_downloads() {
     // We do not test showing all interpreters — as it differs per platform
     // Instead, we choose a Python version where our available distributions are stable
 
-    // Test the default display, which requires reverting the test context disabling Python downloads
+    // Downloads are never allowed in this build, so they are not listed as available by default,
+    // even without the test context's `UV_PYTHON_DOWNLOADS=never`
     uv_snapshot!(context.filters(), context.python_list().arg("3.10").env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
     exit_code: 0 (success)
-    ----- stdout -----
-    cpython-3.10.[LATEST]-[PLATFORM]    <download available>
-    pypy-3.10.16-[PLATFORM]       <download available>
-    graalpy-3.10.0-[PLATFORM]     <download available>
     ");
 
     // Show patch versions.
-    uv_snapshot!(context.filters(), context.python_list().arg("3.10").arg("--all-versions").env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+    uv_snapshot!(context.filters(), context.python_list().arg("3.10").arg("--all-versions").arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     cpython-3.10.[LATEST]-[PLATFORM]    <download available>
@@ -723,7 +720,7 @@ async fn python_list_remote_python_downloads_json_url() -> Result<()> {
     // Test showing all interpreters from the remote JSON URL
     uv_snapshot!(context
         .python_list()
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS)
+        .arg("--only-downloads")
         .arg("--all-versions")
         .arg("--all-platforms")
         .arg("--all-arches")
@@ -738,7 +735,7 @@ async fn python_list_remote_python_downloads_json_url() -> Result<()> {
     // test invalid URL path
     uv_snapshot!(context.filters(), context
         .python_list()
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS)
+        .arg("--only-downloads")
         .arg("--python-downloads-json-url").arg(format!("{}/404", server.uri())), @"
     exit_code: 2 (failure)
     ----- stderr -----
@@ -750,7 +747,7 @@ async fn python_list_remote_python_downloads_json_url() -> Result<()> {
     // test invalid json
     uv_snapshot!(context.filters(), context
         .python_list()
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS)
+        .arg("--only-downloads")
         .arg("--python-downloads-json-url").arg(format!("{}/invalid", server.uri())), @"
     exit_code: 2 (failure)
     ----- stderr -----
@@ -761,7 +758,7 @@ async fn python_list_remote_python_downloads_json_url() -> Result<()> {
     // Test a syntactically valid JSON document containing an invalid SHA-256 digest.
     uv_snapshot!(context.filters(), context
         .python_list()
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS)
+        .arg("--only-downloads")
         .arg("--python-downloads-json-url").arg(format!("{}/invalid-hash", server.uri())), @"
     exit_code: 2 (failure)
     ----- stderr -----
@@ -827,7 +824,7 @@ fn python_list_with_mirrors() -> Result<()> {
         .arg("cpython@3.10.19")
         .arg("--show-urls")
         .env(EnvVars::UV_PYTHON_INSTALL_MIRROR, "https://mirror.example.com")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     cpython-3.10.19-[PLATFORM] https://mirror.example.com/[FILE-PATH]
@@ -838,7 +835,7 @@ fn python_list_with_mirrors() -> Result<()> {
         .arg("pypy@3.10")
         .arg("--show-urls")
         .env(EnvVars::UV_PYPY_INSTALL_MIRROR, "https://pypy-mirror.example.com")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     pypy-3.10.16-[PLATFORM] https://pypy-mirror.example.com/[FILE-PATH]
@@ -849,7 +846,7 @@ fn python_list_with_mirrors() -> Result<()> {
         .arg("graalpy@3.10")
         .arg("--show-urls")
         .env(EnvVars::UV_GRAALPY_INSTALL_MIRROR, "https://graalpy-mirror.example.com")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     graalpy-3.10.0-[PLATFORM] https://graalpy-mirror.example.com/[FILE-PATH]
@@ -860,7 +857,7 @@ fn python_list_with_mirrors() -> Result<()> {
         .arg("pyodide@3.13")
         .arg("--show-urls")
         .env(EnvVars::UV_PYODIDE_INSTALL_MIRROR, "https://pyodide-mirror.example.com")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     pyodide-3.13.2-emscripten-wasm32-musl https://pyodide-mirror.example.com/[FILE-PATH]
@@ -874,7 +871,7 @@ fn python_list_with_mirrors() -> Result<()> {
         .env(EnvVars::UV_PYPY_INSTALL_MIRROR, "https://pypy-mirror.example.com")
         .env(EnvVars::UV_GRAALPY_INSTALL_MIRROR, "https://graalpy-mirror.example.com")
         .env(EnvVars::UV_PYODIDE_INSTALL_MIRROR, "https://pyodide-mirror.example.com")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     cpython-3.10.[LATEST]-[PLATFORM] https://python-mirror.example.com/[FILE-PATH]
@@ -888,7 +885,7 @@ fn python_list_with_mirrors() -> Result<()> {
         .arg("--show-urls")
         .env(EnvVars::UV_PYTHON_INSTALL_MIRROR, "https://python-mirror.example.com")
         .env(EnvVars::UV_PYODIDE_INSTALL_MIRROR, "https://pyodide-mirror.example.com")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     pyodide-3.13.2-emscripten-wasm32-musl https://pyodide-mirror.example.com/[FILE-PATH]
@@ -898,7 +895,7 @@ fn python_list_with_mirrors() -> Result<()> {
     uv_snapshot!(context.filters(), context.python_list()
         .arg("3.10")
         .arg("--show-urls")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     cpython-3.10.[LATEST]-[PLATFORM] https://releases.astral.sh/github/python-build-standalone/releases/download/[FILE-PATH]
@@ -911,7 +908,7 @@ fn python_list_with_mirrors() -> Result<()> {
         .arg("pyodide@3.13")
         .arg("--show-urls")
         .env(EnvVars::UV_PYTHON_INSTALL_MIRROR, "https://python-mirror.example.com")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     pyodide-3.13.2-emscripten-wasm32-musl https://github.com/pyodide/pyodide/releases/download/[FILE-PATH]
@@ -927,7 +924,7 @@ fn python_list_with_mirrors() -> Result<()> {
     uv_snapshot!(context.filters(), context.python_list()
         .arg("3.10")
         .arg("--show-urls")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     cpython-3.10.[LATEST]-[PLATFORM] https://python-mirror.example.com/[FILE-PATH]
@@ -938,7 +935,7 @@ fn python_list_with_mirrors() -> Result<()> {
     uv_snapshot!(context.filters(), context.python_list()
         .arg("pyodide@3.13")
         .arg("--show-urls")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     pyodide-3.13.2-emscripten-wasm32-musl https://pyodide-mirror.example.com/[FILE-PATH]
@@ -949,7 +946,7 @@ fn python_list_with_mirrors() -> Result<()> {
         .arg("3.10")
         .arg("--show-urls")
         .env(EnvVars::UV_PYPY_INSTALL_MIRROR, "https://mirror.example.com")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     cpython-3.10.[LATEST]-[PLATFORM] https://python-mirror.example.com/[FILE-PATH]
@@ -961,7 +958,7 @@ fn python_list_with_mirrors() -> Result<()> {
         .arg("pyodide@3.13")
         .arg("--show-urls")
         .env(EnvVars::UV_PYODIDE_INSTALL_MIRROR, "https://mirror.example.com")
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS), @"
+        .arg("--only-downloads"), @"
     exit_code: 0 (success)
     ----- stdout -----
     pyodide-3.13.2-emscripten-wasm32-musl https://mirror.example.com/[FILE-PATH]
