@@ -30,6 +30,11 @@ use uv_settings::{FrozenSource, LockCheck, PythonInstallMirrors, ResolverSetting
 use uv_warnings::warn_user;
 use uv_workspace::{DiscoveryOptions, Workspace, WorkspaceCache};
 
+/// Whether dependencies may be sent to a vulnerability service.
+///
+/// Auditing is disabled in this build: the list of packages would leave the machine.
+const AUDIT_ALLOWED: bool = false;
+
 pub async fn audit(
     project_dir: &Path,
     extras: ExtrasSpecification,
@@ -57,6 +62,10 @@ pub async fn audit(
     ignore: Vec<VulnerabilityID>,
     ignore_until_fixed: Vec<VulnerabilityID>,
 ) -> Result<ExitStatus> {
+    if !AUDIT_ALLOWED {
+        bail!("Auditing is not allowed in this build");
+    }
+
     if client_builder.is_offline() {
         bail!("Auditing requires network access and cannot be performed in offline mode");
     }
