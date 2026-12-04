@@ -12029,7 +12029,6 @@ fn requirements_txt_emit_indexes() -> Result<()> {
         .arg("https://example.com/packages"), @r"
     exit_code: 0 (success)
     ----- stdout -----
-    --index-url https://pypi.org/simple
     --extra-index-url https://example.com/simple
     --extra-index-url https://test.pypi.org/simple
     --find-links https://example.com/packages

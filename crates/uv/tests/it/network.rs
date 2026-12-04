@@ -1594,3 +1594,84 @@ fn direct_url_range_resume_retry_limit() {
 fn direct_url_range_resume_success_does_not_reset_retries() {
     assert_wheel_download_timeout(RangeResponse::LimitedThenInterrupted, 1, 3, 2);
 }
+
+/// This build has no default package index, so a lookup refuses until an index is configured.
+#[test]
+fn lock_requires_configured_index() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(
+        r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["iniconfig"]
+        "#,
+    )?;
+
+    uv_snapshot!(context.filters(), context.lock(), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: `uv` has no default package index in this build; pass `--default-index` (`UV_DEFAULT_INDEX`), set `[[index]]` in the configuration, or use `--no-index`
+    ");
+
+    Ok(())
+}
+
+/// A lockfile records the files to download, so a registry package is refused too when no index is
+/// configured, even with `--frozen`.
+#[test]
+fn frozen_lock_requires_configured_index() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(
+        r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["iniconfig"]
+        "#,
+    )?;
+    let uv_lock = context.temp_dir.child("uv.lock");
+    uv_lock.write_str(
+        r#"
+        version = 1
+        revision = 5
+        requires-python = ">=3.12"
+
+        [[package]]
+        name = "iniconfig"
+        version = "2.0.0"
+        source = { registry = "https://pypi.org/simple" }
+        wheels = [
+            { url = "https://files.pythonhosted.org/packages/ef/a6/62565a6e1cf69e10f5727360368e451d4b7f58beeac6173dc9db836a5b46/iniconfig-2.0.0-py3-none-any.whl", hash = "sha256:b6a85871a79d2e3b22d2d1b94ac2824226a63c6b741c88f7ae975f18b6778374" },
+        ]
+
+        [[package]]
+        name = "project"
+        version = "0.1.0"
+        source = { virtual = "." }
+        dependencies = [
+            { name = "iniconfig" },
+        ]
+
+        [package.metadata]
+        requires-dist = [{ name = "iniconfig" }]
+        "#,
+    )?;
+
+    uv_snapshot!(context.filters(), context.sync().arg("--frozen"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to download `iniconfig==2.0.0`
+      cause: `uv` has no default package index in this build; pass `--default-index` (`UV_DEFAULT_INDEX`), set `[[index]]` in the configuration, or use `--no-index`
+
+    hint: `iniconfig` (v2.0.0) was included because `project` (v0.1.0) depends on `iniconfig`
+    ");
+
+    Ok(())
+}

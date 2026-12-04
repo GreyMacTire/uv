@@ -1774,6 +1774,12 @@ impl<'index> RegistryArtifactRequest<'index> {
         location: &CanonicalFileLocation,
         indexes: &'index IndexLocations,
     ) -> Result<Self, Error> {
+        // There is no default package index in this build: registry files are only downloaded from
+        // a configured index.
+        if indexes.is_none() {
+            return Err(Error::Client(ClientErrorKind::NoDefaultIndex.into()));
+        }
+
         if let Some(proxy) = indexes.proxy_route_for(index) {
             Ok(Self {
                 index: proxy.effective_url(),

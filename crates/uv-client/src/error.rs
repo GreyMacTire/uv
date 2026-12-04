@@ -170,6 +170,7 @@ impl Error {
             | ErrorKind::CannotBeABase(_)
             | ErrorKind::Metadata(..)
             | ErrorKind::NoIndex(_)
+            | ErrorKind::NoDefaultIndex
             | ErrorKind::RemotePackageNotFound(_)
             | ErrorKind::LocalPackageNotFound(_)
             | ErrorKind::LocalIndexNotFound(_)
@@ -467,6 +468,12 @@ pub enum ErrorKind {
 
     #[error("{0} isn't available locally, but making network requests to registries was banned")]
     NoIndex(String),
+
+    /// No package index is configured, and this build provides no default.
+    #[error(
+        "`uv` has no default package index in this build; pass `--default-index` (`UV_DEFAULT_INDEX`), set `[[index]]` in the configuration, or use `--no-index`"
+    )]
+    NoDefaultIndex,
 
     /// The package was not found in the registry.
     ///

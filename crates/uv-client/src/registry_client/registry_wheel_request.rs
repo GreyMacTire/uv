@@ -18,6 +18,12 @@ impl<'a> RegistryWheelRequest<'a> {
         wheel: &'a RegistryBuiltWheel,
         indexes: &'a IndexLocations,
     ) -> Result<Self, Error> {
+        // There is no default package index in this build: registry wheels are only read from a
+        // configured index.
+        if indexes.is_none() {
+            return Err(ErrorKind::NoDefaultIndex.into());
+        }
+
         let (url, effective_index) = if let Some(route) = indexes.proxy_route_for(&wheel.index) {
             let url = route
                 .artifact_url_for_request(&wheel.file.location)
