@@ -2,7 +2,7 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use tokio::process::Command;
 use tracing::debug;
 
@@ -19,6 +19,11 @@ use uv_shell::shlex_posix;
 use uv_static::EnvVars;
 
 use crate::reporters::BinaryDownloadReporter;
+
+/// Whether binaries may be downloaded from the network.
+///
+/// Binary downloads are disabled in this build: `ty` is taken from an installed copy instead.
+const DOWNLOADS_ALLOWED: bool = false;
 
 /// Run a type check powered by ty.
 #[expect(clippy::fn_params_excessive_bools)]
@@ -43,6 +48,9 @@ pub(super) async fn run(
     color: ColorChoice,
     printer: Printer,
 ) -> Result<ExitStatus> {
+    // An installed copy is used when `ty` is neither provided with `TY` nor locked as a project
+    // dependency: on `PATH`, then next to the uv executable.
+    let ty_path = ty_path.or_else(|| Binary::Ty.installed_path());
     let (ty_path, ty_version) = if let Some(ty_path) = ty_path {
         let output = Command::new(&ty_path)
             .arg("--version")
@@ -66,6 +74,13 @@ pub(super) async fn run(
 
         (ty_path, ty_version)
     } else {
+        if !DOWNLOADS_ALLOWED {
+            bail!(
+                "`uv check` cannot download `ty` in this build; install `ty` next to `uv` or set \
+                 `TY` to a `ty` executable"
+            );
+        }
+
         let retry_policy = client_builder.retry_policy();
         let ty_client = client_builder.clone().retries(0).build()?;
 

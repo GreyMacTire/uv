@@ -138,16 +138,37 @@ maturin build --release --locked --target x86_64-apple-darwin --compatibility py
 
 ```bash
 T=aarch64-apple-darwin                       # затем T=x86_64-apple-darwin
-mkdir -p "uv-$T"
+RUFF_VERSION=0.15.22                         # из диапазона uv: >=0.15,<0.16
+TY_VERSION=1.1.0                             # из диапазона uv: >=0,<2
+A=https://releases.astral.sh/github
+fetch() {                                    # $1 — ruff или ty, $2 — версия
+  ( cd "bundle-$T/$1" &&
+    curl -fsSL -O "$A/$1/releases/download/$2/$1-$T.tar.gz" \
+      -O "$A/$1/releases/download/$2/$1-$T.tar.gz.sha256" &&
+    shasum -a 256 -c "$1-$T.tar.gz.sha256" &&
+    tar xzf "$1-$T.tar.gz" )
+}
+mkdir -p "uv-$T" "bundle-$T/ruff" "bundle-$T/ty"
 cp "target/$T/release/uv" "target/$T/release/uvx" "uv-$T/"
+fetch ruff "$RUFF_VERSION"
+fetch ty "$TY_VERSION"
+cp "bundle-$T/ruff/ruff-$T/ruff" "bundle-$T/ty/ty-$T/ty" "uv-$T/"
+ls -l "uv-$T"                                 # четыре файла: uv, uvx, ruff, ty
 tar czvf "uv-$T.tar.gz" "uv-$T"
 shasum -a 256 "uv-$T.tar.gz" > "uv-$T.tar.gz.sha256"
 mv "uv-$T.tar.gz" "uv-$T.tar.gz.sha256" dist/
-rm -r "uv-$T"
+rm -r "uv-$T" "bundle-$T"
 ```
 
 Архивы кладутся в `dist/` рядом с колёсами: каталог есть в `.gitignore`, а файлы в корне репозитория
 нет.
+
+В архиве четыре файла: `uv`, `uvx`, `ruff` и `ty`. `ruff` и `ty` — официальные бинарники Astral
+(лицензия MIT), по паре на цель сборки; скачивает их машина сборки, у пользователя сети нет. В этой
+сборке `uv format` и `uv check` не скачивают их: берут `ruff`/`ty` сначала из `PATH`, затем из
+каталога, где лежит сам `uv`, иначе завершаются ошибкой (`network.md`, раздел 6). Версии берите из
+диапазонов, из которых оригинальная uv выбирает по умолчанию, и обновляйте вместе с дистрибутивом.
+Архив для aarch64 вырастает с 14,8 до 39,6 МБ.
 
 Проверка aarch64:
 
@@ -188,6 +209,22 @@ ls -la $B/uv
 Ожидаемый результат: в версии `x86_64-apple-darwin`, размер `uv` около 38,8 МБ, та же ошибка
 `cannot update itself`, `lipo -archs` — `x86_64`, `vtool -show-build` — `sdk 10.12`, подписи нет.
 
+Проверка `ruff` и `ty` (до упаковки, в каталоге `uv-$T/`):
+
+```bash
+mkdir -p /tmp/uv-check && echo 'x = 1' > /tmp/uv-check/main.py
+D=uv-aarch64-apple-darwin
+$D/ruff --version && $D/ty --version
+$D/uv format --directory /tmp/uv-check --show-version --check
+$D/uv check --no-project --directory /tmp/uv-check --show-version
+```
+
+Ожидаемый результат: `ruff 0.15.22`, `ty 1.1.0 (<хеш> <дата>)`; `format` печатает версию `ruff` и
+`1 file already formatted`, `check` — `Using ty 1.1.0 (<хеш> <дата>)` и `All checks passed!`. Если
+на машине сборки в `PATH` есть свой `ruff` или `ty`, будут показаны их версии: `PATH` важнее
+каталога с `uv`. Без `ruff` и `ty` ни в `PATH`, ни рядом с `uv` обе команды завершаются ошибкой
+`cannot download` с кодом 2.
+
 ## 7. Возврат README.md
 
 ```bash
@@ -219,7 +256,9 @@ git checkout README.md
   ключами Astral. Локально aarch64 получает только ad-hoc подпись линковщика, x86_64 — никакой:
   подпись линковщика ставится только на arm64. Gatekeeper блокирует скачанный файл, пока не снят
   quarantine. Со своим сертификатом подпишите бинарники скриптом
-  `scripts/codesign-macos.sh <identity> <binary>` и нотаризуйте через `xcrun notarytool`.
+  `scripts/codesign-macos.sh <identity> <binary>` и нотаризуйте через `xcrun notarytool`. `ruff` и
+  `ty` из раздела 6 — той же командой, для каждого файла: `ty` 1.1.0 распространяется с подписью
+  Astral, `ruff` 0.15.22 — только с ad-hoc подписью линковщика.
 - **Байты не совпадут с официальными.** Профиль PGO каждый раз немного другой. Размер близок к
   официальному: 28,7 МБ против 28,5 МБ для aarch64. В строке версии локальной сборки есть число
   коммитов после релизного тега, хеш и дата, у официальной их нет.
