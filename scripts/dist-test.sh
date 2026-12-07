@@ -9,7 +9,9 @@
 #
 #   scripts/dist-test.sh [aarch64-apple-darwin | x86_64-apple-darwin]
 #
-# Без аргумента берётся архив из dist/ для архитектуры машины. Переменные окружения:
+# Без аргумента берётся архив из каталога самого скрипта: uv-<цель>.tar.gz и рядом
+# uv-<цель>.tar.gz.sha256, то есть оба файла нужно положить рядом со скриптом.
+# Переменные окружения:
 #   UV      путь к установленному uv вместо архива — для проверки места установки
 #   PYTHON  интерпретатор для окружений: его каталог ставится первым в PATH, uv находит его сам,
 #           как и без подсказки. Для x86_64 под Rosetta нужен универсальный или x86_64,
@@ -19,7 +21,7 @@
 
 set -u
 
-REPO=$(cd "$(dirname "$0")/.." && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd)
 case "$(uname -m)" in
   arm64) HOST=aarch64-apple-darwin ;;
   x86_64) HOST=x86_64-apple-darwin ;;
@@ -58,12 +60,12 @@ fi
 if [ -n "${UV:-}" ]; then
   DIST=$(cd "$(dirname "$UV")" && pwd)
 else
-  ARCHIVE="$REPO/dist/uv-$TARGET.tar.gz"
+  ARCHIVE="$HERE/uv-$TARGET.tar.gz"
   if [ ! -f "$ARCHIVE" ]; then
-    echo "Нет архива $ARCHIVE" >&2
+    echo "Нет архива $ARCHIVE: положите его рядом со скриптом" >&2
     exit 2
   fi
-  if ! (cd "$REPO/dist" && shasum -a 256 -c "uv-$TARGET.tar.gz.sha256" > /dev/null 2>&1); then
+  if ! (cd "$HERE" && shasum -a 256 -c "uv-$TARGET.tar.gz.sha256" > /dev/null 2>&1); then
     echo "Контрольная сумма $ARCHIVE не сошлась" >&2
     exit 2
   fi
