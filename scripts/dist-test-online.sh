@@ -19,10 +19,11 @@
 #   KEEP=1  не удалять рабочий каталог: в нём остаются мини-проекты и commands.log со всем
 #           выводом команд
 #
-# Повторный запуск воспроизводит первый: рабочий каталог создаётся заново, кэш uv выключен
-# (UV_NO_CACHE=1), поэтому каждая команда разрешает и скачивает пакеты с нуля. Вне bash
-# используются только uname, mkdir, cp, tar и shasum (создание каталога, копия uv без ruff и
-# ty рядом, распаковка и проверка архива).
+# Рабочий каталог — dist-test-work рядом со скриптом; перед запуском он удаляется и создаётся
+# заново, поэтому повторный запуск воспроизводит первый. Кэш uv выключен (UV_NO_CACHE=1), каждая
+# команда разрешает и скачивает пакеты с нуля. Вне bash используются только uname, rm, mkdir, cp,
+# tar и shasum (удаление и создание каталога, копия uv без ruff и ty рядом, распаковка и
+# проверка архива).
 #
 # Запреты сборки проверяются и здесь: с настроенным индексом `audit`, `publish`, `python install`
 # и `self update` должны отказать так же, как в dist-test.sh. Зависимости из git и по прямым
@@ -30,7 +31,7 @@
 
 set -u
 
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd) || exit 2
 case "$(uname -m)" in
   arm64) HOST=aarch64-apple-darwin ;;
   x86_64) HOST=x86_64-apple-darwin ;;
@@ -39,14 +40,16 @@ esac
 TARGET=${1:-$HOST}
 INDEX=${INDEX:-https://pypi.org/simple}
 
-W="${TMPDIR:-/tmp}/uv-dist-test-online.$$"
+W="$HERE/dist-test-work"
+rm -rf "$W"
 if ! mkdir "$W"; then
   echo "Не удалось создать рабочий каталог $W" >&2
   exit 2
 fi
 LOG="$W/commands.log"
 FAIL=0
-# Рабочий каталог остаётся при провале или с KEEP=1 — для разбора commands.log.
+# Рабочий каталог остаётся при провале или с KEEP=1 — для разбора commands.log; следующий
+# запуск удалит его.
 cleanup() {
   if [ "${KEEP:-0}" = 1 ] || [ "$FAIL" != 0 ]; then
     echo "Рабочий каталог: $W"
@@ -171,7 +174,9 @@ refused "cannot update itself" uv self update --dry-run
 
 echo "Мини-проекты (uv init)"
 cd "$W" || exit 2
-ok "Initialized project" uv init --vcs none --author-from none demo
+# --no-workspace: проект не присоединяется к рабочему пространству выше по дереву, например
+# к репозиторию, если скрипт запускается из его каталога scripts/.
+ok "Initialized project" uv init --vcs none --author-from none --no-workspace demo
 cd "$DEMO" || exit 2
 ok "as member of workspace" uv init --vcs none --author-from none --lib mylib
 ok "Initialized script" uv init --script tool.py
