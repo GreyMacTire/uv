@@ -9,8 +9,9 @@
 #
 # Без аргумента берётся архив из каталога самого скрипта: uv-<цель>.tar.gz и рядом
 # uv-<цель>.tar.gz.sha256. Переменные окружения:
-#   INDEX   адрес индекса, по умолчанию https://pypi.org/simple (в этой сборке индекс всегда
-#           задаётся явно, поэтому корпоративный индекс указывается здесь)
+#   INDEX   адрес индекса, по умолчанию https://pypi.org/simple. Адрес передаётся командам uv
+#           аргументом --default-index, как это делает сам пользователь; в этой сборке индекс
+#           всегда задаётся явно, поэтому корпоративный индекс указывается здесь
 #   UV      путь к установленному uv вместо архива — для проверки места установки
 #   PYTHON  интерпретатор для окружений: его каталог ставится первым в PATH, uv находит его сам,
 #           как и без подсказки. Для x86_64 под Rosetta нужен универсальный или x86_64,
@@ -55,12 +56,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Всё берётся только из заданного индекса: остальные настройки индекса и загрузок из
-# окружения пользователя не должны влиять на проверку.
-unset UV_INDEX UV_INDEX_URL UV_EXTRA_INDEX_URL UV_FIND_LINKS UV_NO_INDEX UV_OFFLINE RUFF TY \
+# Всё берётся только из заданного индекса: он передаётся аргументом команды, поэтому настройки
+# индекса и загрузок из окружения и конфигурации пользователя не должны влиять на проверку.
+unset UV_INDEX UV_INDEX_URL UV_DEFAULT_INDEX UV_EXTRA_INDEX_URL UV_FIND_LINKS UV_NO_INDEX UV_OFFLINE RUFF TY \
   UV_ASTRAL_MIRROR_URL VIRTUAL_ENV UV_PYTHON
 export UV_NO_CONFIG=1
-export UV_DEFAULT_INDEX="$INDEX"
+# IDX подставляется командам, которые обращаются к индексу.
+IDX=(--default-index "$INDEX")
 # Без кэша: каждая команда работает так, как если бы запускалась первой.
 export UV_NO_CACHE=1
 export UV_PYTHON_INSTALL_DIR="$W/python"
@@ -176,22 +178,22 @@ ok "Initialized script" uv init --script tool.py
 
 echo "Проект: пакеты из индекса"
 ok "Resolved" uv add mylib
-ok "Resolved" uv add requests rich
-ok "Installed" uv add --dev pytest
-ok "Resolved" uv lock
-ok - uv sync
-ok "requests " uv run python -c "import requests; print('requests', requests.__version__)"
-ok "rich " uv run python -c "from importlib.metadata import version; print('rich', version('rich'))"
-ok "urllib3" uv run python -c "import urllib3; print('urllib3', urllib3.__version__)"
+ok "Resolved" uv add requests rich "${IDX[@]}"
+ok "Installed" uv add --dev pytest "${IDX[@]}"
+ok "Resolved" uv lock "${IDX[@]}"
+ok - uv sync "${IDX[@]}"
+ok "requests " uv run "${IDX[@]}" python -c "import requests; print('requests', requests.__version__)"
+ok "rich " uv run "${IDX[@]}" python -c "from importlib.metadata import version; print('rich', version('rich'))"
+ok "urllib3" uv run "${IDX[@]}" python -c "import urllib3; print('urllib3', urllib3.__version__)"
 mkdir tests && printf 'import demo\n\n\ndef test_demo() -> None:\n    assert demo.main() is None\n' > tests/test_demo.py
-ok "1 passed" uv run pytest
+ok "1 passed" uv run "${IDX[@]}" pytest
 printf 'import rich\n\nrich.print("[bold]Hello from tool.py![/]")\n' > tool.py
-ok "Resolved" uv add --script tool.py rich
-ok - uv run tool.py
-ok "requests v" uv tree
+ok "Resolved" uv add --script tool.py rich "${IDX[@]}"
+ok - uv run "${IDX[@]}" tool.py
+ok "requests v" uv tree "${IDX[@]}"
 ok "demo 0.1.0" uv version
-ok "requests==" uv export
-ok - uv remove requests
+ok "requests==" uv export "${IDX[@]}"
+ok - uv remove requests "${IDX[@]}"
 absent "requests" uv pip list
 ok "Successfully built" uv build --package mylib
 refused "has no default publish URL" uv publish dist/*
@@ -201,28 +203,28 @@ printf 'x = 1;y = x+1\n' > ugly.py
 ok "1 file reformatted" uv format
 ok "already formatted" uv format --check
 rm ugly.py
-ok "All checks passed!" uv check
+ok "All checks passed!" uv check "${IDX[@]}"
 
 echo "pip и venv: пакеты из индекса"
 mkdir "$W/pip" && cd "$W/pip" || exit 2
 ok "Creating virtual environment" uv venv
-ok "Installed" uv pip install flask
+ok "Installed" uv pip install flask "${IDX[@]}"
 ok "flask" uv pip list
 ok "flask==" uv pip freeze
 ok "All installed packages are compatible" uv pip check
 printf 'requests\n' > requirements.in
-ok - uv pip compile requirements.in -o requirements.txt
-ok "requests==" uv pip compile requirements.in --no-annotate --no-header
-ok "Installed" uv pip sync requirements.txt
+ok - uv pip compile requirements.in -o requirements.txt "${IDX[@]}"
+ok "requests==" uv pip compile requirements.in --no-annotate --no-header "${IDX[@]}"
+ok "Installed" uv pip sync requirements.txt "${IDX[@]}"
 absent "flask" uv pip list
 ok "Uninstalled" uv pip uninstall requests
 
 echo "tool и uvx: пакеты из индекса"
 cd "$W" || exit 2
-ok "Installed 1 executable" uv tool install flask
+ok "Installed 1 executable" uv tool install flask "${IDX[@]}"
 ok "Flask " ./toolbin/flask --version
 ok "flask" uv tool list
-ok "Flask " uvx flask --version
+ok "Flask " uvx "${IDX[@]}" flask --version
 ok "Uninstalled 1 executable" uv tool uninstall flask
 refused "Auditing is not allowed" uv tool audit --all
 
