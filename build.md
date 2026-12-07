@@ -234,6 +234,22 @@ $D/uv check --no-project --directory /tmp/uv-check --show-version
 `ty` и `uv`. Без `ruff` и `ty` ни в `PATH`, ни рядом с `uv` обе команды завершаются ошибкой
 `cannot download` с кодом 2.
 
+Автопроверка основных команд:
+
+```bash
+scripts/dist-test.sh                              # архив из dist/ для архитектуры машины
+PYTHON=/usr/bin/python3 scripts/dist-test.sh x86_64-apple-darwin
+UV=<каталог>/uv scripts/dist-test.sh               # установленная копия вместо архива
+```
+
+Скрипт разворачивает архив, сверив контрольную сумму, создаёт мини-проекты через `uv init` и по
+одному разу вызывает основные команды из `uv --help` с настройками по умолчанию, без сети: `run`,
+`add`, `remove`, `sync`, `lock`, `export`, `tree`, `version`, `format`, `check`, `build`, `tool`,
+`python`, `pip`, `venv`, `workspace`, `cache`, `self`. Команды, которым в этой сборке нужны индекс
+или загрузка (`add` с пакетом из реестра, `publish`, `audit`, `python install`, `format` и `check`
+без бинарников рядом с `uv`), должны отказать с ожидаемым сообщением. Для x86_64 под Rosetta нужен
+универсальный интерпретатор. При провале рабочий каталог с полным выводом команд сохраняется.
+
 ## 7. Возврат README.md
 
 ```bash
