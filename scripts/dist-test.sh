@@ -18,6 +18,11 @@
 #           например PYTHON=/usr/bin/python3
 #   KEEP=1  не удалять рабочий каталог: в нём остаются мини-проекты и commands.log со всем
 #           выводом команд
+#
+# Повторный запуск воспроизводит первый: рабочий каталог создаётся заново, кэш uv выключен
+# (UV_NO_CACHE=1), поэтому каждая команда работает с нуля. Вне bash используются только uname,
+# mkdir, cp, tar и shasum (создание каталога, копия uv без ruff и ty рядом, распаковка и
+# проверка архива).
 
 set -u
 
@@ -29,7 +34,11 @@ case "$(uname -m)" in
 esac
 TARGET=${1:-$HOST}
 
-W=$(mktemp -d "${TMPDIR:-/tmp}/uv-dist-test.XXXXXX")
+W="${TMPDIR:-/tmp}/uv-dist-test.$$"
+if ! mkdir "$W"; then
+  echo "Не удалось создать рабочий каталог $W" >&2
+  exit 2
+fi
 LOG="$W/commands.log"
 FAIL=0
 # Рабочий каталог остаётся при провале или с KEEP=1 — для разбора commands.log.
@@ -46,14 +55,16 @@ trap cleanup EXIT
 unset UV_INDEX UV_INDEX_URL UV_DEFAULT_INDEX UV_EXTRA_INDEX_URL UV_FIND_LINKS UV_NO_INDEX \
   UV_OFFLINE RUFF TY UV_ASTRAL_MIRROR_URL VIRTUAL_ENV UV_PYTHON
 export UV_NO_CONFIG=1
-export UV_CACHE_DIR="$W/cache" UV_PYTHON_INSTALL_DIR="$W/python"
+# Без кэша: каждая команда работает так, как если бы запускалась первой.
+export UV_NO_CACHE=1
+export UV_PYTHON_INSTALL_DIR="$W/python"
 export UV_TOOL_DIR="$W/tools" UV_TOOL_BIN_DIR="$W/toolbin"
 if [ -n "${PYTHON:-}" ]; then
   if [ ! -x "$PYTHON" ]; then
     echo "Нет интерпретатора $PYTHON" >&2
     exit 2
   fi
-  PATH=$(cd "$(dirname "$PYTHON")" && pwd):$PATH
+  PATH=${PYTHON%/*}:$PATH
   export PATH
 fi
 
@@ -84,12 +95,14 @@ PASS=0
 # Для ok подстрока «-» означает, что вывод не проверяется. Полный вывод каждой команды
 # пишется в commands.log.
 _check() {
-  local mode=$1 needle=$2 out code shown want_code want_present have_code have_present
+  local mode=$1 needle=$2 out code shown want_code want_present have_code have_present line
+  local -a last
   shift 2
   out=$("$@" 2>&1); code=$?
   { printf '$ %s\n%s\n[код %s]\n\n' "$*" "$out" "$code"; } >> "$LOG"
   shown=$*
   shown=${shown//"$DIST"\//}
+  shown=${shown//"$W"\//}
   case $mode in
     0 | 1) want_present=1 ;;
     2) want_present=0 ;;
@@ -100,10 +113,11 @@ _check() {
   have_code=0
   [ "$code" != 0 ] && have_code=1
   have_present=-
-  if [ "$needle" != - ] && printf '%s\n' "$out" | grep -qF -- "$needle"; then
-    have_present=1
-  elif [ "$needle" != - ]; then
+  if [ "$needle" != - ]; then
     have_present=0
+    case $out in
+      *"$needle"*) have_present=1 ;;
+    esac
   fi
   if [ "$have_code" != "$want_code" ] || { [ "$want_present" != - ] && [ "$have_present" != "$want_present" ]; }; then
     FAIL=$((FAIL + 1))
@@ -117,7 +131,16 @@ _check() {
     elif [ "$have_present" = 1 ] && [ "$want_present" = 0 ]; then
       echo "         в выводе есть «${needle}»"
     fi
-    printf '%s\n' "$out" | tail -n 8 | sed 's/^/         | /'
+    last=()
+    while IFS= read -r line; do
+      last=("${last[@]:0}" "$line")
+      if [ ${#last[@]} -gt 8 ]; then
+        last=("${last[@]:1}")
+      fi
+    done <<< "$out"
+    for line in "${last[@]:0}"; do
+      echo "         | $line"
+    done
   else
     PASS=$((PASS + 1))
     echo "  ok     $shown"
@@ -140,10 +163,10 @@ refused "cannot update itself" uv self update --dry-run
 
 echo "Мини-проекты (uv init)"
 cd "$W" || exit 2
-ok "Initialized project" uv init demo
+ok "Initialized project" uv init --vcs none --author-from none demo
 cd "$DEMO" || exit 2
-ok "as member of workspace" uv init --lib mylib
-ok "as member of workspace" uv init --package cli
+ok "as member of workspace" uv init --vcs none --author-from none --lib mylib
+ok "as member of workspace" uv init --vcs none --author-from none --package cli
 ok "Initialized script" uv init --script tool.py
 
 echo "Проект"
@@ -195,14 +218,15 @@ ok - uv python dir
 refused "Python downloads are not allowed" uv python install 3.12
 
 echo "cache"
-ok "$W/cache" uv cache dir
+ok - uv cache dir
 ok - uv cache prune
 
 echo "format и check без ruff и ty рядом с uv"
 mkdir "$W/lonely" && cp "$DIST/uv" "$W/lonely/" || exit 2
 cd "$W/pip" || exit 2
-refused 'cannot download `ruff`' env PATH=/usr/bin:/bin "$W/lonely/uv" format --no-project
-refused 'cannot download `ty`' env PATH=/usr/bin:/bin "$W/lonely/uv" check --no-project
+lonely() { PATH=/usr/bin:/bin "$W/lonely/uv" "$@"; }
+refused 'cannot download `ruff`' lonely format --no-project
+refused 'cannot download `ty`' lonely check --no-project
 
 echo
 echo "Прошло: $PASS, не прошло: $FAIL"
