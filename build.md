@@ -325,8 +325,19 @@ Python»): `python install`, `python upgrade` и автоматическая з
 
 ## То же в CI
 
-Джоба `macos-aarch64-uv` в `.github/workflows/build-release-archives.yml` собирает без
-`self-update`, а обучает через скрипт с фичей по умолчанию. Её `uv` весит 34,1 МБ вместо 28,7 МБ
-(архив — 16,4 МБ вместо 14,8 МБ). Чтобы PGO применился, шагу «Train PGO uv» нужен тот же
-`--features ''`. Каталог `corpus` в CI пуст, поэтому перед обучением нужен шаг с командой подготовки
-Python из раздела «Сеть для PGO», выполненной через официальную uv.
+Воркфлоу `.github/workflows/build-release-archives.yml` собирает без `self-update`. Джобы с
+обучением (`linux-uv`, `windows-uv`, `macos-aarch64-uv`) выполняют условия раздела «Сеть для PGO» и
+правило 1:
+
+- **Учебные Python.** Каталог `corpus` в CI пуст, поэтому перед обучением шаги «Install official uv»
+  и «Install training Pythons» ставят официальной uv (`OFFICIAL_UV_VERSION` — `0.13.12`, релиз, на
+  котором основана сборка) интерпретаторы 3.12, 3.13 и 3.14 в `target/uv-pgo/corpus/python` —
+  командой из раздела «Сеть для PGO». Список версий задан в шаге явно — это версии `CORPUS_PROJECTS`
+  из `scripts/build_uv_pgo.py`, кроме той, на которой работает скрипт. При изменении корпуса
+  поправьте список в шаге.
+- **Индекс для обучения.** `UV_DEFAULT_INDEX=https://pypi.org/simple` задан только у команды
+  обучения, в release-сборку не попадает.
+- **Фичи.** Обучение идёт с фичами release-сборки: `--features ''` в Linux и macOS,
+  `--features windows-gui-bin` в Windows. С фичей по умолчанию (`self-update`) профиль не
+  применяется: `uv` джобы `macos-aarch64-uv` весит 34,1 МБ вместо 28,7 МБ, архив — 16,4 МБ вместо
+  14,8 МБ.

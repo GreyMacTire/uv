@@ -5,8 +5,13 @@
 #
 # The build jobs mirror the jobs for the same targets in `build-release-binaries.yml`: the same
 # tools, versions and steps. They differ only in the runners, which are GitHub-hosted here, in the
-# publication, and in the `self-update` feature, which is disabled because these binaries are
-# distributed and updated outside of uv.
+# publication, in the `self-update` feature, which is disabled because these binaries are
+# distributed and updated outside of uv, and in the PGO training.
+#
+# This build cannot download Python and has no default package index, so the PGO training needs two
+# prerequisites of its own: the official uv installs the interpreters of the training corpus
+# beforehand, and the training command is given a package index that the release build does not
+# inherit.
 name: "Build release archives"
 
 on:
@@ -29,6 +34,9 @@ env:
   CARGO_TERM_COLOR: always
   RUSTUP_MAX_RETRIES: 10
   UV_LOCKED: 1
+  # The official uv release that installs the training interpreters for the PGO build. It is the
+  # release this build is based on, so it installs the same interpreters this build would download.
+  OFFICIAL_UV_VERSION: "0.13.12"
 
 jobs:
   linux-uv:
@@ -48,6 +56,21 @@ jobs:
 
       - name: "Prep README.md"
         run: python scripts/transform_readme.py --target pypi
+
+      - name: "Install official uv"
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: false
+          version: ${{ env.OFFICIAL_UV_VERSION }}
+
+      # This build cannot download Python, so the official uv installs the training interpreters
+      # beforehand: the Python versions of the PGO corpus projects, except the one running the
+      # build scripts. The build container mounts the workspace at the same path, so the training
+      # runs find them.
+      - name: "Install training Pythons"
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/target/uv-pgo/corpus/python
+        run: uv python install --no-bin --no-registry 3.12 3.13 3.14
 
       - name: "Build"
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
@@ -82,10 +105,15 @@ jobs:
             done
 
             rustup component add llvm-tools-preview
-            python${{ env.PYTHON_VERSION }} scripts/build_uv_pgo.py \
+
+            # The profile only applies to a build with the same features, so train with those of
+            # the release build.
+            UV_DEFAULT_INDEX=https://pypi.org/simple \
+              python${{ env.PYTHON_VERSION }} scripts/build_uv_pgo.py \
               --target x86_64-unknown-linux-gnu \
               --target-dir "$PWD/target/uv-pgo" \
-              --train-only
+              --train-only \
+              --features ''
 
             export RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }-Cprofile-use=$PWD/target/uv-pgo/uv.profdata"
         env:
@@ -154,18 +182,37 @@ jobs:
       - name: "Install LLVM profiling tools"
         run: rustup component add llvm-tools-preview
 
+      - name: "Install official uv"
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: false
+          version: ${{ env.OFFICIAL_UV_VERSION }}
+
+      # This build cannot download Python, so the official uv installs the training interpreters
+      # beforehand: the Python versions of the PGO corpus projects, except the one running the
+      # build scripts.
+      - name: "Install training Pythons"
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/target/uv-pgo/corpus/python
+        run: uv python install --no-bin --no-registry 3.12 3.13 3.14
+
       - name: "Train PGO uv"
         shell: bash
         run: |
           export RUSTFLAGS="${RUSTFLAGS:+${RUSTFLAGS} }-C target-feature=+crt-static"
 
+          # The profile only applies to a build with the same features, so train with those of
+          # the release build.
           python scripts/build_uv_pgo.py \
             --target x86_64-pc-windows-msvc \
             --target-dir "${{ github.workspace }}/target/uv-pgo" \
-            --train-only
+            --train-only \
+            --features windows-gui-bin
         env:
           CARGO: ${{ github.workspace }}/scripts/cargo.cmd
           AWS_LC_SYS_PREBUILT_NASM: "0"
+          # This build has no default package index.
+          UV_DEFAULT_INDEX: https://pypi.org/simple
 
       - name: "Build"
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
@@ -287,17 +334,36 @@ jobs:
       - name: "Install LLVM profiling tools"
         run: rustup component add llvm-tools-preview
 
+      - name: "Install official uv"
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: false
+          version: ${{ env.OFFICIAL_UV_VERSION }}
+
+      # This build cannot download Python, so the official uv installs the training interpreters
+      # beforehand: the Python versions of the PGO corpus projects, except the one running the
+      # build scripts.
+      - name: "Install training Pythons"
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/target/uv-pgo/corpus/python
+        run: uv python install --no-bin --no-registry 3.12 3.13 3.14
+
       - name: "Train PGO uv"
         run: |
+          # The profile only applies to a build with the same features, so train with those of
+          # the release build.
           python scripts/build_uv_pgo.py \
             --target aarch64-apple-darwin \
             --target-dir "${{ github.workspace }}/target/uv-pgo" \
-            --train-only
+            --train-only \
+            --features ''
         env:
           CARGO: ${{ github.workspace }}/scripts/cargo.sh
           # Match maturin's deployment target for the release build.
           MACOSX_DEPLOYMENT_TARGET: "11.0"
           RUSTFLAGS: "-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe"
+          # This build has no default package index.
+          UV_DEFAULT_INDEX: https://pypi.org/simple
 
       - name: "Build"
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
