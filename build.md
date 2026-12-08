@@ -267,7 +267,8 @@ INDEX=https://<внутренний-индекс>/simple PYTHON=/usr/bin/python3
 
 Для дистрибутива Linux те же проверки выполняют `scripts/dist-test-linux.sh` и
 `scripts/dist-test-linux-online.sh`: цель `x86_64-unknown-linux-gnu` определяется по `uname -m`,
-контрольная сумма проверяется `sha256sum`, поэтому аргумент не нужен.
+поэтому аргумент не нужен. Достаточно одного архива `uv-x86_64-unknown-linux-gnu.tar.gz` рядом со
+скриптом; если рядом лежит и его `.sha256`, контрольная сумма проверяется.
 
 ```bash
 scripts/dist-test-linux.sh
