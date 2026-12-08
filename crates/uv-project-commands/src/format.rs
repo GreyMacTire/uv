@@ -2,7 +2,7 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use tokio::process::Command;
 use tracing::debug;
 
@@ -15,6 +15,11 @@ use uv_warnings::warn_user;
 use uv_workspace::{DiscoveryOptions, VirtualProject, WorkspaceCache, WorkspaceErrorKind};
 
 use crate::reporters::BinaryDownloadReporter;
+
+/// Whether binaries may be downloaded from the network.
+///
+/// Binary downloads are disabled in this build: `ruff` is taken from an installed copy instead.
+const DOWNLOADS_ALLOWED: bool = false;
 
 /// Run the formatter.
 #[expect(clippy::fn_params_excessive_bools)]
@@ -74,6 +79,8 @@ pub async fn format(
     };
 
     // Determine the version to use and get the path to Ruff.
+    // An installed copy is used when `RUFF` is not set: on `PATH`, then next to the uv executable.
+    let ruff_path = ruff_path.or_else(|| Binary::Ruff.installed_path());
     let ruff_path = if let Some(ruff_path) = ruff_path {
         if show_version {
             let output = Command::new(&ruff_path)
@@ -92,6 +99,13 @@ pub async fn format(
         }
         ruff_path
     } else {
+        if !DOWNLOADS_ALLOWED {
+            bail!(
+                "`uv format` cannot download `ruff` in this build; install `ruff` next to `uv` or \
+                 set `RUFF` to a `ruff` executable"
+            );
+        }
+
         let retry_policy = client_builder.retry_policy();
         // Python downloads are performing their own retries to catch stream errors, disable the
         // default retries to avoid the middleware from performing uncontrolled retries.

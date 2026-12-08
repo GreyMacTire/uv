@@ -147,6 +147,8 @@ impl GlobalSettings {
             preview: resolve_preview(args, workspace, environment)?,
             python_preference,
             python_arch: environment.python_arch,
+            // Python downloads are never allowed in this build. The flags, environment variable,
+            // and configuration are still validated, but their values are ignored.
             python_downloads: flag(
                 args.allow_python_downloads,
                 args.no_python_downloads,
@@ -155,7 +157,7 @@ impl GlobalSettings {
             .map(PythonDownloads::from)
             .combine(env(env::UV_PYTHON_DOWNLOADS))
             .combine(workspace.and_then(|workspace| workspace.globals.python_downloads))
-            .unwrap_or_default(),
+            .map_or(PythonDownloads::Never, |_| PythonDownloads::Never),
             // Disable the progress bar with `RUST_LOG` to avoid progress fragments interleaving
             // with log messages.
             no_progress: resolve_flag(args.no_progress, "no-progress", environment.no_progress)
@@ -5052,6 +5054,16 @@ impl PublishSettings {
         } else {
             (args.username, args.password)
         };
+
+        // There is no default publish URL in this build: the repository must be named explicitly,
+        // with `--publish-url`, the `publish-url` setting, or an index selected with `--index`.
+        if args.publish_url.is_none() && publish_url.is_none() && args.index.is_none() {
+            bail!(
+                "`uv publish` has no default publish URL in this build; pass `--publish-url` \
+                 (`UV_PUBLISH_URL`), set `publish-url` in the configuration, or select an index \
+                 with `--index`"
+            );
+        }
 
         Ok(Self {
             files: args.files,

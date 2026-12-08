@@ -26,6 +26,11 @@ use uv_command_support::ExitStatus;
 use uv_command_support::Printer;
 use uv_settings::ResolverInstallerSettings;
 
+/// Whether dependencies may be sent to a vulnerability service.
+///
+/// Auditing is disabled in this build: the list of packages would leave the machine.
+const AUDIT_ALLOWED: bool = false;
+
 /// Audit selected installed tools, or every installed tool if no names are provided.
 pub async fn audit(
     names: Vec<PackageName>,
@@ -41,6 +46,10 @@ pub async fn audit(
     printer: Printer,
     preview: Preview,
 ) -> Result<ExitStatus> {
+    if !AUDIT_ALLOWED {
+        bail!("Auditing is not allowed in this build");
+    }
+
     if client_builder.is_offline() {
         bail!("Auditing requires network access and cannot be performed in offline mode");
     }

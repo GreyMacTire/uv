@@ -5942,6 +5942,7 @@ dependencies = [
  "uv-platform",
  "uv-redacted",
  "uv-static",
+ "which",
  "wiremock",
 ]
 

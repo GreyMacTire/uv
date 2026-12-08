@@ -3,7 +3,7 @@
 #[cfg(all(feature = "test-python", feature = "test-pypi"))]
 use uv_test::pypi_proxy;
 
-#[cfg(all(feature = "test-python", feature = "test-pypi"))]
+#[cfg(all(feature = "test-python", feature = "test-pypi", feature = "test-audit"))]
 mod tool_audit;
 
 #[cfg(all(feature = "test-python", feature = "test-pypi"))]

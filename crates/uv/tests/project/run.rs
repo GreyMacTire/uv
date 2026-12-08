@@ -6485,12 +6485,14 @@ fn run_python_preference_no_project() {
     let context =
         uv_test::test_context_with_versions!(&["3.12", "3.11"]).with_versions_as_managed(&["3.12"]);
 
-    context.venv().assert().success();
+    // Create a managed interpreter environment
+    context.venv().arg("--managed-python").assert().success();
 
+    // By default, a system interpreter is preferred over an environment created from a managed one
     uv_snapshot!(context.filters(), context.run().arg("python").arg("--version"), @"
     exit_code: 0 (success)
     ----- stdout -----
-    Python 3.12.[X]
+    Python 3.11.[X]
     ");
 
     uv_snapshot!(context.filters(), context.run().arg("--managed-python").arg("python").arg("--version"), @"

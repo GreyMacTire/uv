@@ -1,9 +1,9 @@
 //! Integration tests for uv build commands and caches.
 
-#[cfg(all(feature = "test-python", feature = "test-pypi"))]
+#[cfg(all(feature = "test-python", feature = "test-pypi", feature = "test-audit"))]
 use uv_test::pypi_proxy;
 
-#[cfg(all(feature = "test-python", feature = "test-pypi"))]
+#[cfg(all(feature = "test-python", feature = "test-pypi", feature = "test-audit"))]
 mod audit;
 
 #[cfg(all(feature = "test-python", feature = "test-pypi"))]

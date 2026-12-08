@@ -174,7 +174,6 @@ test-defaults = [
   "test-pypi",
   "test-r2",
   "test-python",
-  "test-python-managed",
   "test-python-eol",
   "test-slow",
   "test-ecosystem",
@@ -198,6 +197,8 @@ test-python-patch = []
 test-python-eol = []
 # Introduces a testing dependency on managed Python installations.
 test-python-managed = []
+# Introduces a testing dependency on a vulnerability service.
+test-audit = []
 # Include "slow" test cases.
 test-slow = []
 # Includes test cases that require ecosystem packages

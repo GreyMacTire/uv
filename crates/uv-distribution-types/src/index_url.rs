@@ -275,10 +275,11 @@ impl Deref for IndexUrl {
     }
 }
 
-/// The index locations to use for fetching packages. By default, uses the PyPI index.
+/// The index locations to use for fetching packages.
 ///
 /// This type merges the legacy `--index-url`, `--extra-index-url`, and `--find-links` options,
-/// along with the uv-specific `--index` and `--default-index`.
+/// along with the uv-specific `--index` and `--default-index`. There is no default index in this
+/// build: PyPI is only used when it is configured explicitly.
 #[derive(Default, Clone, PartialEq, Eq)]
 pub struct IndexLocations {
     indexes: Vec<Index>,
@@ -422,14 +423,13 @@ impl<'a> IndexLocations {
     ///
     /// If `--no-index` is set, return `None`.
     ///
-    /// If no index is provided, use the `PyPI` index.
+    /// Returns `None` if no configured index is marked as the default: this build has no default
+    /// index.
     pub fn default_index(&'a self) -> Option<&'a Index> {
         if self.no_index {
             None
         } else {
-            self.configured_indexes()
-                .find(|index| index.default)
-                .or_else(|| Some(&DEFAULT_INDEX))
+            self.configured_indexes().find(|index| index.default)
         }
     }
 
@@ -529,9 +529,6 @@ impl<'a> IndexLocations {
                     default = true;
                 }
                 indexes.push(index);
-            }
-            if !default {
-                indexes.push(&*DEFAULT_INDEX);
             }
 
             indexes.reverse();
@@ -977,31 +974,30 @@ mod tests {
             index_urls(locations.fetch_indexes()),
             [
                 "https://first.example.com/simple",
-                "https://last.example.com/simple",
-                "https://pypi.org/simple",
+                "https://last.example.com/simple"
             ]
         );
 
         Ok(())
     }
 
+    /// A default index shadowed by another index with the same name is not used, and PyPI is not
+    /// added in its place: this build has no default index.
     #[test]
-    fn shadowed_default_falls_back_to_pypi() -> Result<(), Box<dyn Error>> {
+    fn shadowed_default_is_not_used() -> Result<(), Box<dyn Error>> {
         let first = Index::from_str("shared=https://first.example.com/simple")?;
         let mut shadowed = Index::from_str("shared=https://shadowed.example.com/simple")?;
         shadowed.default = true;
         let locations = IndexLocations::new(vec![first, shadowed], vec![], vec![], false)?;
 
-        assert_eq!(
-            index_urls(locations.default_index()),
-            ["https://pypi.org/simple"]
-        );
+        assert!(locations.default_index().is_none());
         assert_eq!(
             index_urls(locations.indexes()),
-            [
-                "https://first.example.com/simple",
-                "https://pypi.org/simple",
-            ]
+            ["https://first.example.com/simple"]
+        );
+        assert_eq!(
+            index_urls(locations.allowed_indexes()),
+            ["https://first.example.com/simple"]
         );
 
         Ok(())

@@ -25,6 +25,7 @@ use uv_distribution_filename::SourceDistExtension;
 use uv_static::{
     TarBackend, astral_mirror_base_url, astral_mirror_url_from_env, custom_astral_mirror_url,
 };
+use which::which;
 
 use uv_cache::{Cache, CacheBucket, CacheEntry, Error as CacheError};
 use uv_client::{BaseClient, RetriableError, fetch_with_url_fallback};
@@ -204,6 +205,26 @@ impl Binary {
     /// Get the executable name
     fn executable(self) -> String {
         format!("{}{}", self.name(), std::env::consts::EXE_SUFFIX)
+    }
+
+    /// The path to an installed copy of this binary: on `PATH`, then next to the running `uv`
+    /// executable.
+    ///
+    /// A binary on `PATH` is preferred, so that the version installed by the user or by the active
+    /// project environment is used. Distributions of this build also ship `ruff` and `ty` alongside
+    /// `uv`, so that neither binary is downloaded.
+    pub fn installed_path(self) -> Option<PathBuf> {
+        if let Ok(path) = which(self.name()) {
+            return Some(path);
+        }
+        if let Some(bundled) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join(self.executable())))
+            && bundled.is_file()
+        {
+            return Some(bundled);
+        }
+        None
     }
 }
 

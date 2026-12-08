@@ -3126,11 +3126,13 @@ impl MalwareCheckSettings {
         let audit = filesystem.and_then(|options| options.audit.as_ref());
 
         Self {
+            // The malware check is never enabled in this build. The environment variable and
+            // configuration are still read, but their values are ignored.
             enabled: environment
                 .malware_check
                 .value
                 .or(audit.and_then(|audit| audit.malware_check))
-                .unwrap_or_default(),
+                .is_some_and(|_| false),
             malware_check_url: environment
                 .malware_check_url
                 .clone()

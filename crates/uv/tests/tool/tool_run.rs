@@ -2232,6 +2232,8 @@ fn tool_run_hint_version_not_available() {
     hint: A managed Python download is available for Python 3.12, but Python downloads are set to 'never'
     ");
 
+    // In this build Python downloads are always disabled, so the hint for disabled downloads
+    // takes precedence over the hints for offline mode and the `only-system` preference.
     uv_snapshot!(context.filters(), context.tool_run()
         .arg("python@3.12")
         .env(EnvVars::UV_PYTHON_DOWNLOADS, "auto")
@@ -2240,7 +2242,7 @@ fn tool_run_hint_version_not_available() {
     ----- stderr -----
     error: No interpreter found for Python 3.12 in [PYTHON SOURCES]
 
-    hint: A managed Python download is available for Python 3.12, but uv is set to offline mode
+    hint: A managed Python download is available for Python 3.12, but Python downloads are set to 'never'
     ");
 
     uv_snapshot!(context.filters(), context.tool_run()
@@ -2251,7 +2253,7 @@ fn tool_run_hint_version_not_available() {
     ----- stderr -----
     error: No interpreter found for Python 3.12 in [PYTHON SOURCES]
 
-    hint: A managed Python download is available for Python 3.12, but the Python preference is set to 'only system'
+    hint: A managed Python download is available for Python 3.12, but Python downloads are set to 'never'
     ");
 
     uv_snapshot!(context.filters(), context.tool_run()
@@ -2264,7 +2266,7 @@ fn tool_run_hint_version_not_available() {
     ----- stderr -----
     error: No interpreter found for Python 3.12 in [PYTHON SOURCES]
 
-    hint: A managed Python download is available for Python 3.12, but the Python preference is set to 'only system'
+    hint: A managed Python download is available for Python 3.12, but Python downloads are set to 'never'
     ");
 }
 

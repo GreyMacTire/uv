@@ -1,12 +1,16 @@
 use std::convert::Infallible;
 use std::future::ready;
 use std::io;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use assert_fs::fixture::{ChildPath, FileWriteStr, PathChild};
+#[cfg(feature = "test-python-managed")]
+use assert_fs::fixture::ChildPath;
+use assert_fs::fixture::{FileWriteStr, PathChild, PathCreateDir};
 use bytes::Bytes;
 use http::StatusCode;
 use http::header::{ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, RANGE};
@@ -26,6 +30,8 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 #[cfg(feature = "test-pypi")]
 use uv_redacted::SafeUrl;
 use uv_static::EnvVars;
+#[cfg(unix)]
+use uv_test::get_bin;
 use uv_test::{TestContext, uv_snapshot};
 
 /// Creates a CONNECT tunnel proxy that forwards connections to the target.
@@ -529,6 +535,7 @@ async fn direct_url_mixed_error() {
     ");
 }
 
+#[cfg(feature = "test-python-managed")]
 fn write_python_downloads_json(context: &TestContext, mock_server_uri: &String) -> ChildPath {
     let python_downloads_json = context.temp_dir.child("python_downloads.json");
     let interpreter = json!({
@@ -557,6 +564,7 @@ fn write_python_downloads_json(context: &TestContext, mock_server_uri: &String) 
 
 /// Check the Python install error message when the server returns HTTP status 500, a retryable
 /// error.
+#[cfg(feature = "test-python-managed")]
 #[tokio::test]
 async fn python_install_http_500() {
     let context = uv_test::test_context!("3.12")
@@ -585,6 +593,7 @@ async fn python_install_http_500() {
 }
 
 /// Check the Python install error message when the server returns a retryable IO error.
+#[cfg(feature = "test-python-managed")]
 #[tokio::test]
 async fn python_install_io_error() {
     let context = uv_test::test_context!("3.12")
@@ -1145,7 +1154,8 @@ async fn retry_read_timeout_python_downloads_json() {
 
     uv_snapshot!(context.filters(), context
         .python_list()
-        .env_remove(EnvVars::UV_PYTHON_DOWNLOADS)
+        // Downloads are never allowed in this build, so they are only listed on request
+        .arg("--only-downloads")
         .arg("--python-downloads-json-url")
         .arg(&server), @"
     exit_code: 2 (failure)
@@ -1587,4 +1597,257 @@ fn direct_url_range_resume_retry_limit() {
 #[test]
 fn direct_url_range_resume_success_does_not_reset_retries() {
     assert_wheel_download_timeout(RangeResponse::LimitedThenInterrupted, 1, 3, 2);
+}
+
+/// This build has no default package index, so a lookup refuses until an index is configured.
+#[test]
+fn lock_requires_configured_index() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(
+        r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["iniconfig"]
+        "#,
+    )?;
+
+    uv_snapshot!(context.filters(), context.lock(), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: `uv` has no default package index in this build; pass `--default-index` (`UV_DEFAULT_INDEX`), set `[[index]]` in the configuration, or use `--no-index`
+    ");
+
+    Ok(())
+}
+
+/// A lockfile records the files to download, so a registry package is refused too when no index is
+/// configured, even with `--frozen`.
+#[test]
+fn frozen_lock_requires_configured_index() -> Result<()> {
+    let context = uv_test::test_context!("3.12");
+
+    let pyproject_toml = context.temp_dir.child("pyproject.toml");
+    pyproject_toml.write_str(
+        r#"
+        [project]
+        name = "project"
+        version = "0.1.0"
+        requires-python = ">=3.12"
+        dependencies = ["iniconfig"]
+        "#,
+    )?;
+    let uv_lock = context.temp_dir.child("uv.lock");
+    uv_lock.write_str(
+        r#"
+        version = 1
+        revision = 5
+        requires-python = ">=3.12"
+
+        [[package]]
+        name = "iniconfig"
+        version = "2.0.0"
+        source = { registry = "https://pypi.org/simple" }
+        wheels = [
+            { url = "https://files.pythonhosted.org/packages/ef/a6/62565a6e1cf69e10f5727360368e451d4b7f58beeac6173dc9db836a5b46/iniconfig-2.0.0-py3-none-any.whl", hash = "sha256:b6a85871a79d2e3b22d2d1b94ac2824226a63c6b741c88f7ae975f18b6778374" },
+        ]
+
+        [[package]]
+        name = "project"
+        version = "0.1.0"
+        source = { virtual = "." }
+        dependencies = [
+            { name = "iniconfig" },
+        ]
+
+        [package.metadata]
+        requires-dist = [{ name = "iniconfig" }]
+        "#,
+    )?;
+
+    uv_snapshot!(context.filters(), context.sync().arg("--frozen"), @"
+    exit_code: 1 (failure)
+    ----- stderr -----
+    error: Failed to download `iniconfig==2.0.0`
+      cause: `uv` has no default package index in this build; pass `--default-index` (`UV_DEFAULT_INDEX`), set `[[index]]` in the configuration, or use `--no-index`
+
+    hint: `iniconfig` (v2.0.0) was included because `project` (v0.1.0) depends on `iniconfig`
+    ");
+
+    Ok(())
+}
+
+/// This build never downloads binaries: `format` uses a `ruff` installed next to the uv executable,
+/// as the distribution archive ships it, when none is on `PATH`.
+#[test]
+#[cfg(unix)]
+fn format_uses_bundled_ruff() -> Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+
+    let dist = context.temp_dir.child("dist");
+    dist.create_dir_all()?;
+    fs_err::copy(get_bin!(), dist.child("uv"))?;
+    let ruff = dist.child("ruff");
+    ruff.write_str(
+        r#"#!/bin/sh
+echo "stand-in ruff was asked to $1"
+"#,
+    )?;
+    fs_err::set_permissions(&ruff, std::fs::Permissions::from_mode(0o755))?;
+    context.temp_dir.child("main.py").write_str("x    = 1\n")?;
+
+    // Keep binaries installed on the test host out of the lookup.
+    let empty_path = context.temp_dir.child("path");
+    empty_path.create_dir_all()?;
+
+    let mut command = context.external_command(dist.child("uv"));
+    command.arg("format").env(EnvVars::PATH, &*empty_path);
+    uv_snapshot!(context.filters(), command, @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    stand-in ruff was asked to format
+
+    ----- stderr -----
+    warning: `uv format` is experimental and may change without warning. Pass `--preview-features format-command` to disable this warning.
+    ");
+
+    // The stand-in left the file alone.
+    assert_snapshot!(context.read("main.py"), @"x    = 1");
+
+    Ok(())
+}
+
+/// This build never downloads binaries: `format` prefers a `ruff` on `PATH` over one installed next
+/// to the uv executable.
+#[test]
+#[cfg(unix)]
+fn format_prefers_ruff_from_path() -> Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+
+    let dist = context.temp_dir.child("dist");
+    dist.create_dir_all()?;
+    fs_err::copy(get_bin!(), dist.child("uv"))?;
+    let bundled = dist.child("ruff");
+    bundled.write_str(
+        r#"#!/bin/sh
+echo "stand-in ruff from the distribution was asked to $1"
+"#,
+    )?;
+    fs_err::set_permissions(&bundled, std::fs::Permissions::from_mode(0o755))?;
+
+    let bin = context.temp_dir.child("bin");
+    bin.create_dir_all()?;
+    let ruff = bin.child("ruff");
+    ruff.write_str(
+        r#"#!/bin/sh
+echo "stand-in ruff from PATH was asked to $1"
+"#,
+    )?;
+    fs_err::set_permissions(&ruff, std::fs::Permissions::from_mode(0o755))?;
+    context.temp_dir.child("main.py").write_str("x    = 1\n")?;
+
+    let mut command = context.external_command(dist.child("uv"));
+    command.arg("format").env(EnvVars::PATH, &*bin);
+    uv_snapshot!(context.filters(), command, @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    stand-in ruff from PATH was asked to format
+
+    ----- stderr -----
+    warning: `uv format` is experimental and may change without warning. Pass `--preview-features format-command` to disable this warning.
+    ");
+
+    Ok(())
+}
+
+/// This build never downloads binaries: `check` uses a `ty` installed next to the uv executable, as
+/// the distribution archive ships it, when none is on `PATH`.
+#[test]
+#[cfg(unix)]
+fn check_uses_bundled_ty() -> Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+
+    let dist = context.temp_dir.child("dist");
+    dist.create_dir_all()?;
+    fs_err::copy(get_bin!(), dist.child("uv"))?;
+    let ty = dist.child("ty");
+    ty.write_str(
+        r#"#!/bin/sh
+if [ "$1" = "--version" ]; then echo "ty 0.0.1 (stand-in)"; else echo "stand-in ty was asked to $1"; fi
+"#,
+    )?;
+    fs_err::set_permissions(&ty, std::fs::Permissions::from_mode(0o755))?;
+
+    // Keep binaries installed on the test host out of the lookup.
+    let empty_path = context.temp_dir.child("path");
+    empty_path.create_dir_all()?;
+
+    let mut command = context.external_command(dist.child("uv"));
+    command
+        .arg("check")
+        .arg("--no-project")
+        .env(EnvVars::PATH, &*empty_path);
+    uv_snapshot!(context.filters(), command, @"
+    exit_code: 0 (success)
+    ----- stdout -----
+    stand-in ty was asked to check
+
+    ----- stderr -----
+    warning: `uv check` is experimental and may change without warning. Pass `--preview-features check-command` to disable this warning.
+    ");
+
+    Ok(())
+}
+
+/// This build never downloads binaries, even with a mirror configured: `format` refuses when `ruff`
+/// is not installed.
+#[tokio::test]
+async fn format_never_downloads() -> Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+    let server = MockServer::start().await;
+
+    context.temp_dir.child("main.py").write_str("x    = 1\n")?;
+    // Keep binaries installed on the test host out of the lookup.
+    let empty_path = context.temp_dir.child("path");
+    empty_path.create_dir_all()?;
+
+    uv_snapshot!(context.filters(), context.format()
+        .env(EnvVars::PATH, &*empty_path)
+        .env("UV_ASTRAL_MIRROR_URL", format!("{}/", server.uri())), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    warning: `uv format` is experimental and may change without warning. Pass `--preview-features format-command` to disable this warning.
+    error: `uv format` cannot download `ruff` in this build; install `ruff` next to `uv` or set `RUFF` to a `ruff` executable
+    ");
+    assert!(!has_received_requests(&server).await);
+
+    Ok(())
+}
+
+/// This build never downloads binaries, even with a mirror configured: `check` refuses when `ty` is
+/// not installed.
+#[tokio::test]
+async fn check_never_downloads() -> Result<()> {
+    let context = uv_test::test_context_with_versions!(&[]);
+    let server = MockServer::start().await;
+
+    // Keep binaries installed on the test host out of the lookup.
+    let empty_path = context.temp_dir.child("path");
+    empty_path.create_dir_all()?;
+
+    uv_snapshot!(context.filters(), context.check()
+        .arg("--no-project")
+        .env(EnvVars::PATH, &*empty_path)
+        .env("UV_ASTRAL_MIRROR_URL", format!("{}/", server.uri())), @"
+    exit_code: 2 (failure)
+    ----- stderr -----
+    warning: `uv check` is experimental and may change without warning. Pass `--preview-features check-command` to disable this warning.
+    error: `uv check` cannot download `ty` in this build; install `ty` next to `uv` or set `TY` to a `ty` executable
+    ");
+    assert!(!has_received_requests(&server).await);
+
+    Ok(())
 }

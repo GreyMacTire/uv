@@ -413,6 +413,12 @@ impl RegistryClient {
             return Err(ErrorKind::NoIndex(package_name.to_string()).into());
         }
 
+        // There is no default package index in this build: an index must be configured explicitly,
+        // unless the caller already named the one to query.
+        if index.is_none() && self.indexes.is_none() {
+            return Err(ErrorKind::NoDefaultIndex.into());
+        }
+
         let indexes = if let Some(index) = index {
             Either::Left(std::iter::once(index))
         } else {
@@ -2238,6 +2244,58 @@ mod tests {
         .build()?;
 
         assert_no_index(&registry_client, "torch", None).await?;
+        Ok(())
+    }
+
+    /// This build has no default package index, so a lookup refuses until an index is configured.
+    #[tokio::test]
+    async fn simple_detail_requires_configured_index() -> Result<(), Error> {
+        let registry_client =
+            RegistryClientBuilder::new(BaseClientBuilder::default(), Cache::temp()?).build()?;
+
+        let error = registry_client
+            .simple_detail(
+                &PackageName::from_str("validation")?,
+                None,
+                &IndexCapabilities::default(),
+                &Semaphore::new(1),
+            )
+            .await
+            .expect_err("a package lookup should require a configured index");
+
+        assert_matches!(error.kind(), crate::ErrorKind::NoDefaultIndex);
+        Ok(())
+    }
+
+    /// A caller that names the index to query needs no configured index, as in `uv publish
+    /// --check-url`.
+    #[tokio::test]
+    async fn simple_detail_named_index_needs_no_configured_index() -> Result<(), Error> {
+        let server = MockServer::start().await;
+        let index = IndexUrl::from_str(&format!("{}/simple", server.uri()))?;
+        Mock::given(method("GET"))
+            .and(path("/simple/example/"))
+            .respond_with(simple_response(r#"{"files":[]}"#))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let registry_client =
+            RegistryClientBuilder::new(BaseClientBuilder::default(), Cache::temp()?).build()?;
+
+        let results = registry_client
+            .simple_detail(
+                &PackageName::from_str("example")?,
+                Some(IndexMetadataRef {
+                    url: &index,
+                    format: IndexFormat::Simple,
+                }),
+                &IndexCapabilities::default(),
+                &Semaphore::new(1),
+            )
+            .await?;
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].0, &index);
         Ok(())
     }
 

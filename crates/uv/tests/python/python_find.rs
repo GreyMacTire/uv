@@ -1019,14 +1019,14 @@ fn python_find_unsupported_version() {
     uv_snapshot!(context.filters(), context.python_find().arg("4.2"), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    error: No interpreter found for Python 4.2 in virtual environments, managed installations, or search path
+    error: No interpreter found for Python 4.2 in virtual environments, search path, or managed installations
     ");
 
     // Request a low version with a range
     uv_snapshot!(context.filters(), context.python_find().arg("<3.0"), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    error: No interpreter found for Python <3.0 in virtual environments, managed installations, or search path
+    error: No interpreter found for Python <3.0 in virtual environments, search path, or managed installations
     ");
 
     // Request free-threaded Python on unsupported version
@@ -1169,7 +1169,7 @@ fn python_required_python_major_minor() {
     uv_snapshot!(context.filters(), context.python_find().arg(">3.11.255, <3.12").env(EnvVars::UV_PYTHON_SEARCH_PATH, context.temp_dir.child("child").path()), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    error: No interpreter found for Python >3.11.[X], <3.12 in virtual environments, managed installations, or search path
+    error: No interpreter found for Python >3.11.[X], <3.12 in virtual environments, search path, or managed installations
     ");
 }
 

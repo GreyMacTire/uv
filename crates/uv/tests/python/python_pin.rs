@@ -17,6 +17,7 @@ use indoc::indoc;
 use insta::assert_snapshot;
 use uv_platform::{Arch, Os};
 use uv_python_discovery::{PYTHON_VERSION_FILENAME, PYTHON_VERSIONS_FILENAME};
+#[cfg(feature = "test-python-managed")]
 use uv_static::EnvVars;
 use uv_test::uv_snapshot;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
@@ -207,7 +208,7 @@ fn python_pin() {
         Updated `.python-version` from `[PYTHON-3.11]` -> `pypy`
 
         ----- stderr -----
-        warning: No interpreter found for PyPy in managed installations or search path
+        warning: No interpreter found for PyPy in search path or managed installations
         ");
 
         let python_version = context.read(PYTHON_VERSION_FILENAME);
@@ -224,7 +225,7 @@ fn python_pin() {
         Updated `.python-version` from `pypy` -> `3.7`
 
         ----- stderr -----
-        warning: No interpreter found for Python 3.7 in managed installations or search path
+        warning: No interpreter found for Python 3.7 in search path or managed installations
         ");
 
         let python_version = context.read(PYTHON_VERSION_FILENAME);
@@ -426,7 +427,7 @@ fn python_pin_no_python() {
     Pinned `.python-version` to `3.12`
 
     ----- stderr -----
-    warning: No interpreter found for Python 3.12 in managed installations or search path
+    warning: No interpreter found for Python 3.12 in search path or managed installations
     ");
 }
 
@@ -598,7 +599,7 @@ fn warning_pinned_python_version_not_installed() -> Result<()> {
 
         ----- stderr -----
         warning: Failed to resolve pinned Python version `3.12`
-          cause: No interpreter found for Python 3.12 in managed installations, search path, or registry
+          cause: No interpreter found for Python 3.12 in search path, registry, or managed installations
         "###);
     } else {
         uv_snapshot!(context.filters(), context.python_pin(), @"
@@ -608,7 +609,7 @@ fn warning_pinned_python_version_not_installed() -> Result<()> {
 
         ----- stderr -----
         warning: Failed to resolve pinned Python version `3.12`
-          cause: No interpreter found for Python 3.12 in managed installations or search path
+          cause: No interpreter found for Python 3.12 in search path or managed installations
         ");
     }
 
@@ -741,7 +742,7 @@ fn python_pin_resolve() {
     uv_snapshot!(context.filters(), context.python_pin().arg("--resolved").arg("pypy"), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    error: No interpreter found for PyPy in managed installations or search path
+    error: No interpreter found for PyPy in search path or managed installations
 
     hint: A managed Python download is available for PyPy, but Python downloads are set to 'never'
     ");
@@ -759,7 +760,7 @@ fn python_pin_resolve() {
     uv_snapshot!(context.filters(), context.python_pin().arg("--resolved").arg("3.7"), @"
     exit_code: 2 (failure)
     ----- stderr -----
-    error: No interpreter found for Python 3.7 in managed installations or search path
+    error: No interpreter found for Python 3.7 in search path or managed installations
     ");
 
     let python_version = context.read(PYTHON_VERSION_FILENAME);

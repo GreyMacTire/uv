@@ -69,9 +69,9 @@ fn show_settings_returns_before_running_commands() {
         preview: Preview {
             flags: [],
         },
-        python_preference: Managed,
+        python_preference: System,
         python_arch: None,
-        python_downloads: Automatic,
+        python_downloads: Never,
         no_progress: false,
         installer_metadata: true,
     }
@@ -206,9 +206,9 @@ fn pip_compile_baseline() {
         preview: Preview {
             flags: [],
         },
-        python_preference: Managed,
+        python_preference: System,
         python_arch: None,
-        python_downloads: Automatic,
+        python_downloads: Never,
         no_progress: false,
         installer_metadata: true,
     }
@@ -418,9 +418,9 @@ fn publish_resolved_settings() -> anyhow::Result<()> {
         preview: Preview {
             flags: [],
         },
-        python_preference: Managed,
+        python_preference: System,
         python_arch: None,
-        python_downloads: Automatic,
+        python_downloads: Never,
         no_progress: false,
         installer_metadata: true,
     }
@@ -607,9 +607,9 @@ fn pip_install_baseline() {
         preview: Preview {
             flags: [],
         },
-        python_preference: Managed,
+        python_preference: System,
         python_arch: None,
-        python_downloads: Automatic,
+        python_downloads: Never,
         no_progress: false,
         installer_metadata: true,
     }
@@ -802,9 +802,9 @@ fn lock_baseline() {
         preview: Preview {
             flags: [],
         },
-        python_preference: Managed,
+        python_preference: System,
         python_arch: None,
-        python_downloads: Automatic,
+        python_downloads: Never,
         no_progress: false,
         installer_metadata: true,
     }
@@ -933,9 +933,9 @@ fn version_baseline() {
         preview: Preview {
             flags: [],
         },
-        python_preference: Managed,
+        python_preference: System,
         python_arch: None,
-        python_downloads: Automatic,
+        python_downloads: Never,
         no_progress: false,
         installer_metadata: true,
     }
@@ -1079,9 +1079,9 @@ fn tool_install_baseline() {
         preview: Preview {
             flags: [],
         },
-        python_preference: Managed,
+        python_preference: System,
         python_arch: None,
-        python_downloads: Automatic,
+        python_downloads: Never,
         no_progress: false,
         installer_metadata: true,
     }
@@ -2599,7 +2599,7 @@ fn resolve_both_preview() -> anyhow::Result<()> {
     +            Pylock,
     +        ],
          },
-         python_preference: Managed,
+         python_preference: System,
          python_arch: None,
     ...
              malware_check_url: None,
@@ -2636,7 +2636,7 @@ fn resolve_both_preview() -> anyhow::Result<()> {
     -        ],
     +        flags: [],
          },
-         python_preference: Managed,
+         python_preference: System,
          python_arch: None,
     ...
 
@@ -4069,7 +4069,7 @@ fn preview_features() {
     +            ProxyIndex,
     +        ],
          },
-         python_preference: Managed,
+         python_preference: System,
          python_arch: None,
     ...
     "
@@ -4097,7 +4097,7 @@ fn preview_features() {
     +            JsonOutput,
     +        ],
          },
-         python_preference: Managed,
+         python_preference: System,
          python_arch: None,
     ...
     "
@@ -4269,7 +4269,7 @@ fn preview_precedence() -> anyhow::Result<()> {
     +            Pylock,
     +        ],
          },
-         python_preference: Managed,
+         python_preference: System,
          python_arch: None,
     ...
     "
@@ -4345,7 +4345,7 @@ fn preview_precedence() -> anyhow::Result<()> {
     +            FormatCommand,
     +        ],
          },
-         python_preference: Managed,
+         python_preference: System,
          python_arch: None,
     ...
     "
@@ -4397,7 +4397,7 @@ fn preview_precedence() -> anyhow::Result<()> {
     +            Pylock,
              ],
          },
-         python_preference: Managed,
+         python_preference: System,
     ...
     "
     );
@@ -4515,7 +4515,7 @@ fn preview_features_uv_toml() -> anyhow::Result<()> {
     +            FormatCommand,
     +        ],
          },
-         python_preference: Managed,
+         python_preference: System,
          python_arch: None,
     ...
     "
@@ -4655,7 +4655,7 @@ fn preview_features_pyproject_toml() -> anyhow::Result<()> {
     +            FormatCommand,
     +        ],
          },
-         python_preference: Managed,
+         python_preference: System,
          python_arch: None,
     ...
     "
@@ -4787,7 +4787,7 @@ fn run_pep723_script_preview_features() -> anyhow::Result<()> {
     +            FormatCommand,
     +        ],
          },
-         python_preference: Managed,
+         python_preference: System,
          python_arch: None,
     ...
     "
