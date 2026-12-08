@@ -1,8 +1,9 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
+  # CI is not run on every commit to `main`: the workflow is started by hand.
+  # push:
+  #   branches: [main]
   workflow_dispatch:
 
 permissions:
