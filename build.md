@@ -325,9 +325,9 @@ Python»): `python install`, `python upgrade` и автоматическая з
 
 ## То же в CI
 
-Воркфлоу `.github/workflows/build-release-archives.yml` собирает без `self-update`. Джобы с
-обучением (`linux-uv`, `windows-uv`, `macos-aarch64-uv`) выполняют условия раздела «Сеть для PGO» и
-правило 1:
+Воркфлоу `.github/workflows/build-release-archives.yml` собирает без `self-update`; джобы macOS в
+нём закомментированы, поэтому релиз `build` содержит архивы Linux и Windows. Джобы с обучением
+(`linux-uv`, `windows-uv`, `macos-aarch64-uv`) выполняют условия раздела «Сеть для PGO» и правило 1:
 
 - **Учебные Python.** Каталог `corpus` в CI пуст, поэтому перед обучением шаги «Install official uv»
   и «Install training Pythons» ставят официальной uv (`OFFICIAL_UV_VERSION` — `0.13.12`, релиз, на

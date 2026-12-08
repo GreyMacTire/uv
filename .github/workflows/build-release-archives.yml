@@ -264,178 +264,180 @@ jobs:
           path: archives
           if-no-files-found: error
 
-  macos-x86_64-uv:
-    name: "uv on x86_64-apple-darwin"
-    # An Intel runner builds the target natively and leaves the capacity-constrained arm64 runners
-    # to the aarch64 job.
-    runs-on: macos-15-intel
-    timeout-minutes: 240
-    steps:
-      - uses: astral-sh/github-actions/demudhra@67dc9ee1ddc113eccd8116e7b949fb6cdcd89889 # 2026.11.16.0
+  # The macOS jobs are not built. To build them again, uncomment the jobs and their entries in
+  # `needs` of `publish`.
+  # macos-x86_64-uv:
+  #   name: "uv on x86_64-apple-darwin"
+  #   # An Intel runner builds the target natively and leaves the capacity-constrained arm64 runners
+  #   # to the aarch64 job.
+  #   runs-on: macos-15-intel
+  #   timeout-minutes: 240
+  #   steps:
+  #     - uses: astral-sh/github-actions/demudhra@67dc9ee1ddc113eccd8116e7b949fb6cdcd89889 # 2026.11.16.0
 
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
+  #     - uses: actions/checkout@v7.0.1
+  #       with:
+  #         persist-credentials: false
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          cache: ""
-          python-version: ${{ env.PYTHON_VERSION }}
-          architecture: x64
+  #     - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+  #       with:
+  #         cache: ""
+  #         python-version: ${{ env.PYTHON_VERSION }}
+  #         architecture: x64
 
-      - name: "Prep README.md"
-        run: python scripts/transform_readme.py --target pypi
+  #     - name: "Prep README.md"
+  #       run: python scripts/transform_readme.py --target pypi
 
-      - name: "Install cargo extensions"
-        shell: bash
-        run: scripts/install-cargo-extensions.sh
+  #     - name: "Install cargo extensions"
+  #       shell: bash
+  #       run: scripts/install-cargo-extensions.sh
 
-      - name: "Build"
-        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
-        with:
-          sccache: false
-          maturin-version: v1.16.0
-          target: x86_64
-          args: --release --locked --out dist --compatibility pypi
-        env:
-          CARGO: ${{ github.workspace }}/scripts/cargo.sh
-          # Use Rust's bundled Mach-O LLD, which supports ICF.
-          # ICF reduces the macOS x86_64 uv binary size by ~2%.
-          RUSTFLAGS: "-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe"
+  #     - name: "Build"
+  #       uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+  #       with:
+  #         sccache: false
+  #         maturin-version: v1.16.0
+  #         target: x86_64
+  #         args: --release --locked --out dist --compatibility pypi
+  #       env:
+  #         CARGO: ${{ github.workspace }}/scripts/cargo.sh
+  #         # Use Rust's bundled Mach-O LLD, which supports ICF.
+  #         # ICF reduces the macOS x86_64 uv binary size by ~2%.
+  #         RUSTFLAGS: "-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe"
 
-      - name: "Bundle ruff and ty"
-        shell: bash
-        env:
-          TARGET: x86_64-apple-darwin
-        run: scripts/bundle-ruff-ty.sh "$TARGET" "uv-$TARGET"
+  #     - name: "Bundle ruff and ty"
+  #       shell: bash
+  #       env:
+  #         TARGET: x86_64-apple-darwin
+  #       run: scripts/bundle-ruff-ty.sh "$TARGET" "uv-$TARGET"
 
-      - name: "Archive binary"
-        env:
-          TARGET: x86_64-apple-darwin
-        run: |
-          mkdir -p "uv-$TARGET"
-          cp "target/$TARGET/release/uv" "uv-$TARGET/uv"
-          cp "target/$TARGET/release/uvx" "uv-$TARGET/uvx"
-          tar czvf "uv-$TARGET.tar.gz" "uv-$TARGET"
-          shasum -a 256 "uv-$TARGET.tar.gz" > "uv-$TARGET.tar.gz.sha256"
-          mkdir -p archives
-          mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" archives
+  #     - name: "Archive binary"
+  #       env:
+  #         TARGET: x86_64-apple-darwin
+  #       run: |
+  #         mkdir -p "uv-$TARGET"
+  #         cp "target/$TARGET/release/uv" "uv-$TARGET/uv"
+  #         cp "target/$TARGET/release/uvx" "uv-$TARGET/uvx"
+  #         tar czvf "uv-$TARGET.tar.gz" "uv-$TARGET"
+  #         shasum -a 256 "uv-$TARGET.tar.gz" > "uv-$TARGET.tar.gz.sha256"
+  #         mkdir -p archives
+  #         mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" archives
 
-      # Only the archives and their checksums are published, not the unpacked binaries.
-      - name: "Upload binary"
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: build-github-archives-x86_64-apple-darwin
-          path: archives
-          if-no-files-found: error
+  #     # Only the archives and their checksums are published, not the unpacked binaries.
+  #     - name: "Upload binary"
+  #       uses: actions/upload-artifact@v7.0.2
+  #       with:
+  #         name: build-github-archives-x86_64-apple-darwin
+  #         path: archives
+  #         if-no-files-found: error
 
-  macos-aarch64-uv:
-    name: "uv on aarch64-apple-darwin"
-    runs-on: macos-15
-    timeout-minutes: 240
-    steps:
-      - uses: astral-sh/github-actions/demudhra@67dc9ee1ddc113eccd8116e7b949fb6cdcd89889 # 2026.11.16.0
+  # macos-aarch64-uv:
+  #   name: "uv on aarch64-apple-darwin"
+  #   runs-on: macos-15
+  #   timeout-minutes: 240
+  #   steps:
+  #     - uses: astral-sh/github-actions/demudhra@67dc9ee1ddc113eccd8116e7b949fb6cdcd89889 # 2026.11.16.0
 
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
+  #     - uses: actions/checkout@v7.0.1
+  #       with:
+  #         persist-credentials: false
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          cache: ""
-          python-version: ${{ env.PYTHON_VERSION }}
-          architecture: arm64
+  #     - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+  #       with:
+  #         cache: ""
+  #         python-version: ${{ env.PYTHON_VERSION }}
+  #         architecture: arm64
 
-      - name: "Prep README.md"
-        run: python scripts/transform_readme.py --target pypi
+  #     - name: "Prep README.md"
+  #       run: python scripts/transform_readme.py --target pypi
 
-      - name: "Install cargo extensions"
-        shell: bash
-        run: scripts/install-cargo-extensions.sh
+  #     - name: "Install cargo extensions"
+  #       shell: bash
+  #       run: scripts/install-cargo-extensions.sh
 
-      - name: "Install LLVM profiling tools"
-        run: rustup component add llvm-tools-preview
+  #     - name: "Install LLVM profiling tools"
+  #       run: rustup component add llvm-tools-preview
 
-      - name: "Install official uv"
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          enable-cache: false
-          version: ${{ env.OFFICIAL_UV_VERSION }}
+  #     - name: "Install official uv"
+  #       uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+  #       with:
+  #         enable-cache: false
+  #         version: ${{ env.OFFICIAL_UV_VERSION }}
 
-      # This build cannot download Python, so the official uv installs the training interpreters
-      # beforehand: the Python versions of the PGO corpus projects, except the one running the
-      # build scripts.
-      - name: "Install training Pythons"
-        env:
-          UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/target/uv-pgo/corpus/python
-        run: uv python install --no-bin --no-registry 3.12 3.13 3.14
+  #     # This build cannot download Python, so the official uv installs the training interpreters
+  #     # beforehand: the Python versions of the PGO corpus projects, except the one running the
+  #     # build scripts.
+  #     - name: "Install training Pythons"
+  #       env:
+  #         UV_PYTHON_INSTALL_DIR: ${{ github.workspace }}/target/uv-pgo/corpus/python
+  #       run: uv python install --no-bin --no-registry 3.12 3.13 3.14
 
-      - name: "Train PGO uv"
-        run: |
-          # The profile only applies to a build with the same features, so train with those of
-          # the release build.
-          python scripts/build_uv_pgo.py \
-            --target aarch64-apple-darwin \
-            --target-dir "${{ github.workspace }}/target/uv-pgo" \
-            --train-only \
-            --features ''
-        env:
-          CARGO: ${{ github.workspace }}/scripts/cargo.sh
-          # Match maturin's deployment target for the release build.
-          MACOSX_DEPLOYMENT_TARGET: "11.0"
-          RUSTFLAGS: "-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe"
-          # This build has no default package index.
-          UV_DEFAULT_INDEX: https://pypi.org/simple
+  #     - name: "Train PGO uv"
+  #       run: |
+  #         # The profile only applies to a build with the same features, so train with those of
+  #         # the release build.
+  #         python scripts/build_uv_pgo.py \
+  #           --target aarch64-apple-darwin \
+  #           --target-dir "${{ github.workspace }}/target/uv-pgo" \
+  #           --train-only \
+  #           --features ''
+  #       env:
+  #         CARGO: ${{ github.workspace }}/scripts/cargo.sh
+  #         # Match maturin's deployment target for the release build.
+  #         MACOSX_DEPLOYMENT_TARGET: "11.0"
+  #         RUSTFLAGS: "-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe"
+  #         # This build has no default package index.
+  #         UV_DEFAULT_INDEX: https://pypi.org/simple
 
-      - name: "Build"
-        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
-        with:
-          sccache: false
-          maturin-version: v1.16.0
-          target: aarch64
-          manylinux: 2_17
-          args: --release --locked --out dist --compatibility pypi
-        env:
-          CARGO: ${{ github.workspace }}/scripts/cargo.sh
-          # Use Rust's bundled Mach-O LLD, which supports ICF.
-          # ICF reduces the macOS aarch64 uv binary size by ~1.4%.
-          RUSTFLAGS: "-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe -Cprofile-use=${{ github.workspace }}/target/uv-pgo/uv.profdata"
-          CFLAGS: "-fno-profile-generate -fno-profile-use"
-          CXXFLAGS: "-fno-profile-generate -fno-profile-use"
+  #     - name: "Build"
+  #       uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+  #       with:
+  #         sccache: false
+  #         maturin-version: v1.16.0
+  #         target: aarch64
+  #         manylinux: 2_17
+  #         args: --release --locked --out dist --compatibility pypi
+  #       env:
+  #         CARGO: ${{ github.workspace }}/scripts/cargo.sh
+  #         # Use Rust's bundled Mach-O LLD, which supports ICF.
+  #         # ICF reduces the macOS aarch64 uv binary size by ~1.4%.
+  #         RUSTFLAGS: "-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe -Cprofile-use=${{ github.workspace }}/target/uv-pgo/uv.profdata"
+  #         CFLAGS: "-fno-profile-generate -fno-profile-use"
+  #         CXXFLAGS: "-fno-profile-generate -fno-profile-use"
 
-      - name: "Bundle ruff and ty"
-        shell: bash
-        env:
-          TARGET: aarch64-apple-darwin
-        run: scripts/bundle-ruff-ty.sh "$TARGET" "uv-$TARGET"
+  #     - name: "Bundle ruff and ty"
+  #       shell: bash
+  #       env:
+  #         TARGET: aarch64-apple-darwin
+  #       run: scripts/bundle-ruff-ty.sh "$TARGET" "uv-$TARGET"
 
-      - name: "Archive binary"
-        env:
-          TARGET: aarch64-apple-darwin
-        run: |
-          mkdir -p "uv-$TARGET"
-          cp "target/$TARGET/release/uv" "uv-$TARGET/uv"
-          cp "target/$TARGET/release/uvx" "uv-$TARGET/uvx"
-          tar czvf "uv-$TARGET.tar.gz" "uv-$TARGET"
-          shasum -a 256 "uv-$TARGET.tar.gz" > "uv-$TARGET.tar.gz.sha256"
-          mkdir -p archives
-          mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" archives
+  #     - name: "Archive binary"
+  #       env:
+  #         TARGET: aarch64-apple-darwin
+  #       run: |
+  #         mkdir -p "uv-$TARGET"
+  #         cp "target/$TARGET/release/uv" "uv-$TARGET/uv"
+  #         cp "target/$TARGET/release/uvx" "uv-$TARGET/uvx"
+  #         tar czvf "uv-$TARGET.tar.gz" "uv-$TARGET"
+  #         shasum -a 256 "uv-$TARGET.tar.gz" > "uv-$TARGET.tar.gz.sha256"
+  #         mkdir -p archives
+  #         mv "uv-$TARGET.tar.gz" "uv-$TARGET.tar.gz.sha256" archives
 
-      # Only the archives and their checksums are published, not the unpacked binaries.
-      - name: "Upload binary"
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: build-github-archives-aarch64-apple-darwin
-          path: archives
-          if-no-files-found: error
+  #     # Only the archives and their checksums are published, not the unpacked binaries.
+  #     - name: "Upload binary"
+  #       uses: actions/upload-artifact@v7.0.2
+  #       with:
+  #         name: build-github-archives-aarch64-apple-darwin
+  #         path: archives
+  #         if-no-files-found: error
 
   publish:
     name: "Publish archives"
     needs:
       - linux-uv
       - windows-uv
-      - macos-x86_64-uv
-      - macos-aarch64-uv
+      # - macos-x86_64-uv
+      # - macos-aarch64-uv
     runs-on: ubuntu-24.04
     permissions:
       contents: write
