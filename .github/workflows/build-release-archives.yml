@@ -6,7 +6,8 @@
 # The build jobs mirror the jobs for the same targets in `build-release-binaries.yml`: the same
 # tools, versions and steps. They differ only in the runners, which are GitHub-hosted here, in the
 # publication, in the `self-update` feature, which is disabled because these binaries are
-# distributed and updated outside of uv, and in the PGO training.
+# distributed and updated outside of uv, in the PGO training, and in `ruff` and `ty`, which are
+# bundled into the archives because this build cannot download them either.
 #
 # This build cannot download Python and has no default package index, so the PGO training needs two
 # prerequisites of its own: the official uv installs the interpreters of the training corpus
@@ -120,6 +121,14 @@ jobs:
           CC: gcc
           CARGO: ${{ github.workspace }}/scripts/cargo.sh
 
+      # This build cannot download `ruff` and `ty`: `uv format` and `uv check` take them from the
+      # directory of the `uv` executable.
+      - name: "Bundle ruff and ty"
+        shell: bash
+        env:
+          TARGET: x86_64-unknown-linux-gnu
+        run: scripts/bundle-ruff-ty.sh "$TARGET" "uv-$TARGET"
+
       - name: "Archive binary"
         env:
           TARGET: x86_64-unknown-linux-gnu
@@ -228,6 +237,12 @@ jobs:
           # Target-specific flags preserve the static CRT configured in .cargo/config.toml.
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-Cprofile-use=${{ github.workspace }}/target/uv-pgo/uv.profdata"
 
+      - name: "Bundle ruff and ty"
+        shell: bash
+        env:
+          TARGET: x86_64-pc-windows-msvc
+        run: scripts/bundle-ruff-ty.sh "$TARGET" "uv-$TARGET"
+
       - name: "Archive binary"
         shell: bash
         env:
@@ -236,6 +251,7 @@ jobs:
           7z a "uv-$TARGET.zip" "./target/$TARGET/release/uv.exe"
           7z a "uv-$TARGET.zip" "./target/$TARGET/release/uvx.exe"
           7z a "uv-$TARGET.zip" "./target/$TARGET/release/uvw.exe"
+          7z a "uv-$TARGET.zip" "./uv-$TARGET/ruff.exe" "./uv-$TARGET/ty.exe"
           sha256sum "uv-$TARGET.zip" > "uv-$TARGET.zip.sha256"
           mkdir -p archives
           mv "uv-$TARGET.zip" "uv-$TARGET.zip.sha256" archives
@@ -286,6 +302,12 @@ jobs:
           # Use Rust's bundled Mach-O LLD, which supports ICF.
           # ICF reduces the macOS x86_64 uv binary size by ~2%.
           RUSTFLAGS: "-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe"
+
+      - name: "Bundle ruff and ty"
+        shell: bash
+        env:
+          TARGET: x86_64-apple-darwin
+        run: scripts/bundle-ruff-ty.sh "$TARGET" "uv-$TARGET"
 
       - name: "Archive binary"
         env:
@@ -380,6 +402,12 @@ jobs:
           RUSTFLAGS: "-C linker=rust-lld -C linker-flavor=ld64.lld -C link-arg=--icf=safe -Cprofile-use=${{ github.workspace }}/target/uv-pgo/uv.profdata"
           CFLAGS: "-fno-profile-generate -fno-profile-use"
           CXXFLAGS: "-fno-profile-generate -fno-profile-use"
+
+      - name: "Bundle ruff and ty"
+        shell: bash
+        env:
+          TARGET: aarch64-apple-darwin
+        run: scripts/bundle-ruff-ty.sh "$TARGET" "uv-$TARGET"
 
       - name: "Archive binary"
         env:

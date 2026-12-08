@@ -341,3 +341,7 @@ Python»): `python install`, `python upgrade` и автоматическая з
   `--features windows-gui-bin` в Windows. С фичей по умолчанию (`self-update`) профиль не
   применяется: `uv` джобы `macos-aarch64-uv` весит 34,1 МБ вместо 28,7 МБ, архив — 16,4 МБ вместо
   14,8 МБ.
+- **`ruff` и `ty` в архивах.** Шаг «Bundle ruff and ty» в каждой джобе скачивает `ruff` 0.15.22 и
+  `ty` 1.1.0 с `releases.astral.sh` для своей цели и кладёт их в архив рядом с `uv` (`ruff.exe` и
+  `ty.exe` в zip для Windows), как раздел 6. Версии и контрольные суммы архивов закреплены в
+  `scripts/bundle-ruff-ty.sh`, при обновлении версий меняйте их там.
