@@ -265,6 +265,15 @@ INDEX=https://<внутренний-индекс>/simple PYTHON=/usr/bin/python3
   scripts/dist-test-online.sh x86_64-apple-darwin
 ```
 
+Для дистрибутива Linux те же проверки выполняют `scripts/dist-test-linux.sh` и
+`scripts/dist-test-linux-online.sh`: цель `x86_64-unknown-linux-gnu` определяется по `uname -m`,
+контрольная сумма проверяется `sha256sum`, поэтому аргумент не нужен.
+
+```bash
+scripts/dist-test-linux.sh
+scripts/dist-test-linux-online.sh
+```
+
 ## 7. Возврат README.md
 
 ```bash
