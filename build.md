@@ -275,6 +275,18 @@ scripts/dist-test-linux.sh
 scripts/dist-test-linux-online.sh
 ```
 
+Для дистрибутива Windows те же проверки выполняют `scripts/dist-test-windows.ps1` и
+`scripts/dist-test-windows-online.ps1` на Windows PowerShell 5.1, который входит в Windows: цель
+`x86_64-pc-windows-msvc` определяется по `%PROCESSOR_ARCHITECTURE%`, поэтому аргумент не нужен.
+Достаточно одного архива `uv-x86_64-pc-windows-msvc.zip` рядом со скриптом; если рядом лежит и его
+`.sha256`, контрольная сумма проверяется. Переменные окружения те же: `INDEX`, `UV`, `PYTHON` и
+`KEEP`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/dist-test-windows.ps1
+powershell -ExecutionPolicy Bypass -File scripts/dist-test-windows-online.ps1
+```
+
 ## 7. Возврат README.md
 
 ```bash
